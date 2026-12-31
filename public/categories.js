@@ -1,6 +1,6 @@
 export const SECTIONS = [
   { id: 'general', name: 'عام', categories: [
-    { id: 'trivia', name: 'منوعات' },
+    { id: 'trivia', name: 'معلومات عامة' },
     { id: 'geography', name: 'جغرافيا' },
     { id: 'flags', name: 'أعلام' },
     { id: 'capitals', name: 'عواصم' },

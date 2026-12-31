@@ -73,7 +73,7 @@ const screens = {
       ${mine ? '' : `<button class="btn" data-net="team" data-team="${t}">ادخل هالفريق</button>`}</section>`;
     }).join('')}</div><footer class="bar"><button class="btn" data-do="leave">اطلع من الغرفة</button>${view.me.leader ? `<button class="btn main" data-net="start" ${[0, 1].every((t) => view.players.some((p) => p.team === t)) ? '' : 'disabled'}>ابدأ</button>` : `<p class="whose">${esc(view.leader)} يبدأ اللعبة</p>`}</footer></div>`,
 
-  pick: () => `<div class="screen"><header class="head"><div><h1 tabindex="-1">اختاروا 6 فئات</h1><p class="turn" id="turn" aria-live="polite"></p>${badge()}</div>
+  pick: () => `<div class="screen"><header class="head"><div><h1 tabindex="-1">كل فريق يختار 3 فئات</h1><p class="turn" id="turn" aria-live="polite"></p>${badge()}</div>
     <button class="round" data-do="${net ? 'leave' : 'home'}" aria-label="${net ? 'اطلع من الغرفة' : 'رجوع للبداية'}">${UI.close}</button></header>
     <div id="notice"></div>
     <nav class="chips" aria-label="الأقسام">${SECTIONS.map((x) => `<a href="#s-${x.id}">${x.name}</a>`).join('')}</nav>
@@ -164,8 +164,11 @@ function render(moveFocus = true) {
 }
 const go = (screen) => { state.screen = screen; render(); };
 
-/* ---------- picking: teams alternate ---------- */
-const nextPicker = () => (state.picks.filter((p) => p.team === 0).length <= state.picks.filter((p) => p.team === 1).length ? 0 : 1);
+/* ---------- picking: one team takes its three, then the other ---------- */
+const EACH = PICK / 2;
+const toPick = (team) => EACH - state.picks.filter((p) => p.team === team).length;
+const nextPicker = () => (toPick(0) > 0 ? 0 : 1);
+const counted = (n) => (n === 1 ? 'فئة وحدة' : n === 2 ? 'فئتين' : `${n} فئات`);
 function syncPicks() {
   for (const el of app.querySelectorAll('.cat')) {
     const pick = state.picks.find((p) => p.id === el.dataset.cat);
@@ -176,7 +179,9 @@ function syncPicks() {
   }
   for (const t of [0, 1]) {
     const mine = state.picks.filter((p) => p.team === t);
-    app.querySelector(`[data-tray="${t}"]`).innerHTML = `<b>${esc(state.names[t])}</b>${[0, 1, 2].map((i) =>
+    const tray = app.querySelector(`[data-tray="${t}"]`);
+    tray.classList.toggle('on', net ? view.choosing.some((c) => c.team === t) : state.picks.length < PICK && nextPicker() === t);
+    tray.innerHTML = `<b>${esc(state.names[t])}</b>${[0, 1, 2].map((i) =>
       mine[i] ? `<button class="slot art" data-cat="${mine[i].id}" aria-label="شيل ${catalog[mine[i].id].name}">${photo(mine[i].id)}</button>` : '<span class="slot"></span>').join('')}`;
   }
   if (net) {
@@ -186,8 +191,8 @@ function syncPicks() {
   }
   const left = PICK - state.picks.length, start = document.getElementById('start');
   start.disabled = left > 0;
-  start.textContent = left === 0 ? 'ابدأ اللعبة' : left === 1 ? 'باقي فئة وحدة' : left === 2 ? 'باقي فئتين' : `باقي ${left} فئات`;
-  document.getElementById('turn').textContent = left ? `الاختيار على ${state.names[nextPicker()]}` : 'جاهزين';
+  start.textContent = left ? `باقي ${counted(left)}` : 'ابدأ اللعبة';
+  document.getElementById('turn').textContent = left ? `دور ${state.names[nextPicker()]}، يختار ${counted(toPick(nextPicker()))}` : 'جاهزين';
 }
 let counts = null; // kept while online, where the page redraws on every move
 async function loadCounts() {
