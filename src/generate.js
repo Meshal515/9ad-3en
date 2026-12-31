@@ -97,7 +97,9 @@ export async function ask(env, name, properties, system, user) {
     }),
   });
   if (!res.ok) throw new Error(`OpenAI ${res.status}: ${(await res.text()).slice(0, 300)}`);
-  const choice = (await res.json()).choices[0];
+  const data = await res.json(), choice = data.choices[0];
+  // gpt-6-luna list price: $0.10 in and $0.50 out per million tokens.
+  env.spent = (env.spent ?? 0) + data.usage.prompt_tokens * 0.1 + data.usage.completion_tokens * 0.5;
   if (choice.finish_reason !== 'stop' || !choice.message.content) throw new Error(`OpenAI stopped early: ${choice.finish_reason}`);
   return JSON.parse(choice.message.content).items;
 }

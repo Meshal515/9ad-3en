@@ -81,9 +81,16 @@ export default {
   // Hourly: grow one category. Nothing a visitor does can trigger a paid call.
   async scheduled(event, env) {
     if (!env.OPENAI_API_KEY) return console.log('OPENAI_API_KEY is not set, skipping');
+    const { micros } = await env.DB.prepare('SELECT micros FROM ai_spend WHERE id = 1').first();
+    if (micros >= Number(env.AI_BUDGET_USD) * 1e6) return console.log('AI budget is used up');
     const category = await neediest(env.DB);
     if (!category) return console.log('every category is full');
-    const { rows, ...summary } = await generate(env, category);
-    console.log(JSON.stringify(summary));
+    const run = { DB: env.DB, OPENAI_API_KEY: env.OPENAI_API_KEY, OPENAI_MODEL: env.OPENAI_MODEL, spent: 0 };
+    try {
+      const { rows, ...summary } = await generate(run, category);
+      console.log(JSON.stringify(summary));
+    } finally {
+      await env.DB.prepare('UPDATE ai_spend SET micros = micros + ? WHERE id = 1').bind(Math.ceil(run.spent)).run();
+    }
   },
 };
