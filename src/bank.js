@@ -42,6 +42,12 @@ export async function drawGame(group, picked, db) {
   return questions.length === PICK * LEVELS.length * 2 ? questions : null;
 }
 
+// Categories with enough questions for a full game.
+export async function stocked(group, db) {
+  const { extra } = await load(group, db);
+  return CATEGORIES.map((c) => c.id).filter((c) => LEVELS.every((l) => pool(extra, c, l).length >= 2));
+}
+
 export const remember = (group, question, db) =>
   db
     .prepare(

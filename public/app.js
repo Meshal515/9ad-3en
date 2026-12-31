@@ -38,6 +38,7 @@ async function api(path, body) {
 // Each team gets each help once. `when` is where it can be used.
 const AIDS = {
   pit: { name: 'الحفرة', when: 'board', hint: 'استخدموها قبل اختيار السؤال: إذا جاوبتوا صح، تنخصم نقاطه من الفريق الثاني.' },
+  block: { name: 'بلوك', when: 'board', hint: 'استخدموها قبل اختيار السؤال، وقولوا اسم لاعب من الفريق الثاني ما يجاوب عليه.' },
   two: { name: 'جاوب جوابين', when: 'question', hint: 'لكم جوابين، ويكفي واحد صح.' },
   call: { name: 'اتصال بصديق', when: 'question', hint: 'دقيقة كاملة تكلمون فيها أي أحد.' },
 };
@@ -46,6 +47,9 @@ const aidButton = (t, aid) => {
   const active = state.game.live?.some((a) => a[0] === t && a[1] === aid);
   return `<button class="aid" data-aid="${aid}" aria-pressed="${Boolean(active)}" title="${AIDS[aid].hint}" ${used(t, aid) && !active ? 'disabled' : ''}>${UI[aid]}<span>${AIDS[aid].name}</span></button>`;
 };
+// Helps taken before the question was opened stay visible to both teams while it is up.
+const notes = () => (state.game.live ?? []).filter((a) => AIDS[a[1]].when === 'board').map(([t, aid]) =>
+  `<span class="aid note">${UI[aid]}<span>${aid === 'pit' ? 'الحفرة مفعّلة' : `بلوك على لاعب من ${esc(state.names[1 - t])}`}</span></span>`).join('');
 const half = (t, inner) => `<section class="half ${TEAM[t]}" data-half="${t}">${glyph(t)}${inner}</section>`;
 
 const screens = {
@@ -55,33 +59,33 @@ const screens = {
     <button class="code" data-do="code">رمز الجمعة <b dir="ltr">${state.group}</b></button></div>
     <button class="round gear" data-do="settings" aria-label="الضبط">${UI.gear}</button></div></div>`,
 
-  online: () => `<div class="screen"><header class="head"><div><h1 tabindex="-1">أونلاين</h1><p class="turn">كل واحد من جهازه، والسيرفر هو الحكم.</p></div><button class="round" data-do="home" aria-label="رجوع للبداية">${UI.close}</button></header>
+  online: () => `<div class="screen"><header class="head"><div><h1 tabindex="-1">أونلاين</h1><p class="turn">نفس اللعبة، والكل يشوف نفس الشاشة. تكلموا بالديسكورد.</p></div><button class="round" data-do="home" aria-label="رجوع للبداية">${UI.close}</button></header>
     <form class="panel" data-form="room"><label>اسمك<input name="player" maxlength="16" autocomplete="nickname" required value="${esc(player.name)}"></label>
     <label>رمز الغرفة<input name="room" dir="ltr" class="room-code" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${esc(invited)}"></label>
     <p class="err" role="alert" id="room-error"></p>
     <button class="btn main" name="go" value="join">ادخل الغرفة</button><p class="or">أو</p><button class="btn" name="go" value="create">سوّ غرفة جديدة</button></form></div>`,
 
-  lobby: () => `<div class="screen"><header class="head"><div><h1 tabindex="-1">غرفة <span dir="ltr" class="room-code">${net.code}</span></h1><p class="turn">أرسل الرمز للربع. أول واحد في كل فريق هو الليدر.</p></div><button class="btn icon" data-do="share">${UI.share}<span>أرسل الرابط</span></button></header>
+  lobby: () => `<div class="screen"><header class="head"><div><h1 tabindex="-1">غرفة <span dir="ltr" class="room-code">${net.code}</span></h1><p class="turn">أرسل الرمز للربع. أول واحد في كل فريق هو الليدر، ومافي حد لعدد اللاعبين.</p></div><button class="btn icon" data-do="share">${UI.share}<span>أرسل الرابط</span></button></header>
     <div class="teams">${[0, 1].map((t) => {
       const mine = view.me.team === t, leads = mine && view.me.leader;
       return `<section class="team ${TEAM[t]}">${LETTERS[t]}${leads ? `<label class="naming"><span>${UI.pen}سمّ فريقك</span><input class="name" data-team-name data-key="team-name" maxlength="18" autocomplete="off" enterkeyhint="done" value="${esc(state.names[t])}"></label>` : `<h2>${esc(state.names[t])}</h2>`}
-      <ul>${view.players.filter((p) => p.team === t).map((p) => `<li class="${p.online ? '' : 'away'}">${p.leader ? UI.crown : ''}<span>${esc(p.name)}</span>${p.me ? '<small>أنت</small>' : ''}</li>`).join('')}</ul>
+      <p>${view.players.filter((p) => p.team === t && p.online).length} متصلين</p><ul>${view.players.filter((p) => p.team === t).map((p) => `<li class="${p.online && !p.away ? '' : 'away'}">${p.leader ? UI.crown : ''}<span>${esc(p.name)}</span>${p.me ? '<small>أنت</small>' : p.online ? (p.away ? '<small>بعيد</small>' : '') : '<small>طلع</small>'}</li>`).join('')}</ul>
       ${mine ? '' : `<button class="btn" data-net="team" data-team="${t}">ادخل هالفريق</button>`}${view.ready[t] ? `<p class="ok">${UI.check}جاهزين</p>` : ''}</section>`;
-    }).join('')}</div><footer class="bar"><button class="btn" data-do="leave">اطلع من الغرفة</button>${readyButton('اختاروا الفئات', view.players.some((p) => p.team !== view.me.team))}</footer></div>`,
+    }).join('')}</div><footer class="bar"><button class="btn" data-do="leave">اطلع من الغرفة</button>${readyButton()}</footer></div>`,
 
   pick: () => `<div class="screen"><header class="head"><div><h1 tabindex="-1">اختاروا 6 فئات</h1><p class="turn" id="turn" aria-live="polite"></p></div>
     <button class="round" data-do="${net ? 'leave' : 'home'}" aria-label="${net ? 'اطلع من الغرفة' : 'رجوع للبداية'}">${UI.close}</button></header>
     <div id="notice"></div>
     <nav class="chips" aria-label="الأقسام">${SECTIONS.map((x) => `<a href="#s-${x.id}">${x.name}</a>`).join('')}</nav>
     <div class="sections">${SECTIONS.map((x) => `<details class="section" id="s-${x.id}" open><summary><h2>${x.name}</h2>${UI.minus}</summary><div class="cats">${x.categories.map(card).join('')}</div></details>`).join('')}</div>
-    <footer class="bar">${[0, 1].map((t) => `<div class="tray ${TEAM[t]}" data-tray="${t}"></div>`).join('')}${net ? readyButton('ابدأ اللعبة', state.picks.filter((p) => p.team === view.me.team).length === 3) : '<button class="btn main" data-do="start" id="start"></button>'}</footer></div>`,
+    <footer class="bar">${[0, 1].map((t) => `<div class="tray ${TEAM[t]}" data-tray="${t}"></div>`).join('')}${net ? '' : '<button class="btn main" data-do="start" id="start"></button>'}</footer></div>`,
 
   board: () => {
     const g = state.game;
     return `<div class="screen"><h1 class="sr" tabindex="-1">لوحة الأسئلة، الدور على ${esc(state.names[g.turn])}</h1>
     <header class="scores">${[0, 1].map((t) => `<div class="score ${TEAM[t]} ${g.turn === t ? 'on' : ''}">${LETTERS[t]}<div><span>${esc(state.names[t])}</span><b dir="ltr">${scores()[t]}</b></div><p class="left" aria-label="وسائل المساعدة الباقية">${Object.keys(AIDS).map((a) => `<i class="${used(t, a) ? 'gone' : ''}" title="${AIDS[a].name}">${UI[a]}</i>`).join('')}</p></div>`).join('')}</header>
     <div class="board">${g.categories.map((id) => `<section class="col"><h2><span class="art">${photo(id)}</span><span class="label" dir="auto">${catalog[id].name}</span></h2><div class="grid">${tiles(id)}</div></section>`).join('')}</div>
-    ${net ? `<p class="whose">${myTurn() ? 'دورك: اختر سؤال' : view.me.team === g.turn ? 'دور فريقك، والليدر يختار السؤال' : `الدور على ${esc(state.names[g.turn])}`}</p>` : ''}<footer class="tools">${!net || myTurn() ? aidButton(g.turn, 'pit') : ''}${g.log.length && !net ? `<button class="btn icon" data-do="undo">${UI.undo}تراجع عن آخر سؤال</button>` : ''}<button class="btn" data-do="settings">الضبط</button><button class="btn" data-do="${net ? 'leave' : 'quit'}">${net ? 'اطلع من الغرفة' : 'إنهاء اللعبة'}</button></footer></div>`;
+    ${net ? `<p class="whose">${countdown()}${myTurn() ? 'دورك: اختر سؤال' : view.me.team === g.turn ? 'دور فريقك، والليدر يختار السؤال' : `الدور على ${esc(state.names[g.turn])}`}</p>` : ''}<footer class="tools">${!net || myTurn() ? aidButton(g.turn, 'pit') + aidButton(g.turn, 'block') : ''}${g.log.length && !net ? `<button class="btn icon" data-do="undo">${UI.undo}تراجع عن آخر سؤال</button>` : ''}<button class="btn" data-do="settings">الضبط</button><button class="btn" data-do="${net ? 'leave' : 'quit'}">${net ? 'اطلع من الغرفة' : 'إنهاء اللعبة'}</button></footer></div>`;
   },
 
   question: () => {
@@ -93,7 +97,7 @@ const screens = {
       return `<div class="screen">${head}</header><div class="qbody open ${figure && 'with-shot'}">${figure}<div class="text"><h1 tabindex="-1">${esc(q.question)}</h1><p class="answer" dir="auto">${esc(q.answer)}</p></div></div>
       <footer class="who"><p>مين جاوب صح؟</p><div class="acts">${[0, 1].map((i) => `<button class="btn team ${TEAM[i]}" data-win="${i}">${esc(state.names[i])}</button>`).join('')}<button class="btn" data-win="-1">محد</button></div></footer></div>`;
     return `<div class="screen ${TEAM[t]}"><div class="meter"><i id="meter"></i></div>${head}<div class="clock" id="clock" role="timer" aria-label="الثواني المتبقية"></div></header>
-      <div class="qbody ${figure && 'with-shot'}">${figure}<div class="text"><h1 tabindex="-1">${esc(q.question)}</h1><div class="aids">${state.game.live?.some((a) => a[1] === 'pit') ? `<span class="aid note">${UI.pit}<span>الحفرة مفعّلة</span></span>` : ''}${aidButton(t, 'two')}${aidButton(t, 'call')}</div></div></div>
+      <div class="qbody ${figure && 'with-shot'}">${figure}<div class="text"><h1 tabindex="-1">${esc(q.question)}</h1><div class="aids">${notes()}${aidButton(t, 'two')}${aidButton(t, 'call')}</div></div></div>
       <footer class="acts qacts"><button class="btn icon" data-do="pause">${open.paused ? `${UI.play}كمّل الوقت` : `${UI.pause}وقّف الوقت`}</button>
       ${open.phase === 0 ? `<button class="btn" data-do="pass">حوّل إلى ${esc(state.names[1 - t])}</button>` : ''}<button class="btn main" data-do="reveal">أظهر الإجابة</button></footer></div>`;
   },
@@ -107,25 +111,37 @@ const screens = {
 };
 
 const myTurn = () => view?.me.leader && state.game?.turn === view.me.team && !state.game.open;
-const readyButton = (label, can) => {
-  if (!view.me.leader) return `<p class="whose">الليدر يضغط «${label}»</p>`;
-  const mine = view.ready[view.me.team];
-  return `<button class="btn main" data-net="ready" ${can ? '' : 'disabled'}>${mine ? 'بانتظار الفريق الثاني' : label}</button>`;
+const readyButton = () => {
+  const { team, leader } = view.me, both = view.players.some((p) => p.team !== team);
+  if (!both) return '<p class="whose">بانتظار أحد يدخل الفريق الثاني</p>';
+  if (!leader) return '<p class="whose">الليدر يضغط «جاهزين» وتدخلون كلكم</p>';
+  return `<button class="btn main" data-net="ready">${view.ready[team] ? 'بانتظار ليدر الفريق الثاني' : view.ready[1 - team] ? 'الفريق الثاني جاهز. جاهزين؟' : 'جاهزين'}</button>`;
 };
-// Same layout as offline, except that each leader locks an answer and both agree on the result.
+// Seconds left for whoever has to move next.
+const countdown = () => (view.wait === null ? '' : `<b class="count" data-count>${Math.ceil(view.wait / 1000)}</b>`);
+let waitEnds = 0;
+setInterval(() => {
+  for (const el of app.querySelectorAll('[data-count]')) el.textContent = Math.max(0, Math.ceil((waitEnds - performance.now()) / 1000));
+}, 250);
+function pickStatus() {
+  if (view.stage === 'start') return `الفئات جاهزة، تبدأ اللعبة بعد ${countdown()}`;
+  const mine = view.choosing.some((c) => c.me), names = [0, 1].map((t) => view.choosing.filter((c) => c.team === t).map((c) => esc(c.name))).map((n) => [...new Set(n)].join('، '));
+  if (mine) return `${countdown()}دورك تختار فئة لفريقك`;
+  return `${countdown()}يختارون الحين: ${names.filter(Boolean).join('، ')}`;
+}
+// The offline screen, shared by everyone; only the leader concerned gets the buttons.
 function onlineQuestion(q, open, t, figure, head) {
-  const { team, leader } = view.me, mine = team === t, live = state.game.live;
-  const locked = [0, 1].map((i) => (open.answers[i] ? `<li class="${TEAM[i]}">${UI.lock}<b>${esc(state.names[i])}</b><span>${open.revealed || i === team ? esc(open.answers[i].join('، ') || 'ما جاوبوا') : 'ثبتوا جوابهم'}</span></li>` : open.revealed ? `<li class="${TEAM[i]}">${UI.lock}<b>${esc(state.names[i])}</b><span>ما جاوبوا</span></li>` : '')).join('');
+  const { team, leader } = view.me, acting = team === t && leader;
   if (open.revealed) {
     const votes = open.votes, clash = votes[0] !== null && votes[1] !== null;
-    const option = (win, cls, label) => `<button class="btn ${cls}" data-net="vote" data-win-net="${win}" aria-pressed="${votes[team] === win}" ${leader ? '' : 'disabled'}>${label}${open.hint === win ? ' <small>اقتراح الحكم</small>' : ''}</button>`;
-    return `<div class="screen">${head}</header><div class="qbody open ${figure && 'with-shot'}">${figure}<div class="text"><h1 tabindex="-1">${esc(q.question)}</h1><p class="answer" dir="auto">${esc(q.answer)}</p><ul class="locked">${locked}</ul></div></div>
-      <footer class="who"><p role="status">${clash ? 'الليدرين ما اتفقوا. اختاروا نفس النتيجة.' : leader ? (votes[team] !== null ? 'بانتظار ليدر الفريق الثاني' : 'مين جاوب صح؟ لازم يتفق الليدرين') : 'الليدرين يحددون مين جاوب صح'}</p><div class="acts">${option(0, 'team saad', esc(state.names[0]))}${option(1, 'team ain', esc(state.names[1]))}${option(-1, '', 'محد')}</div></footer></div>`;
+    const option = (win, cls, label) => `<button class="btn ${cls}" data-net="vote" data-win-net="${win}" aria-pressed="${votes[team] === win}" ${leader ? '' : 'disabled'}>${label}</button>`;
+    const ask = clash ? 'الليدرين اختلفوا. اتفقوا قبل ما يخلص الوقت، أو ما تنحسب نقاط' : !leader ? 'الليدرين يحددون مين جاوب صح' : votes[team] !== null ? 'بانتظار ليدر الفريق الثاني' : 'مين جاوب صح؟ لازم يتفق الليدرين';
+    return `<div class="screen">${head}</header><div class="qbody open ${figure && 'with-shot'}">${figure}<div class="text"><h1 tabindex="-1">${esc(q.question)}</h1><p class="answer" dir="auto">${esc(q.answer)}</p></div></div>
+      <footer class="who"><p role="status">${countdown()}${ask}</p><div class="acts">${option(0, 'team saad', esc(state.names[0]))}${option(1, 'team ain', esc(state.names[1]))}${option(-1, '', 'محد')}</div></footer></div>`;
   }
-  const two = live.some((a) => a[0] === team && a[1] === 'two');
   return `<div class="screen ${TEAM[t]}"><div class="meter"><i id="meter"></i></div>${head}<div class="clock" id="clock" role="timer" aria-label="الثواني المتبقية"></div></header>
-    <div class="qbody ${figure && 'with-shot'}">${figure}<div class="text"><h1 tabindex="-1">${esc(q.question)}</h1>${locked && `<ul class="locked">${locked}</ul>`}${mine && leader ? `<div class="aids">${live.some((a) => a[1] === 'pit') ? `<span class="aid note">${UI.pit}<span>الحفرة مفعّلة</span></span>` : ''}${aidButton(t, 'two')}${aidButton(t, 'call')}</div>` : ''}</div></div>
-    <footer class="who">${mine && leader ? `<form class="reply" data-form="answer"><input name="text" data-key="answer" maxlength="60" autocomplete="off" enterkeyhint="send" aria-label="جواب فريقك" placeholder="اكتب جواب فريقك">${two ? '<input name="second" data-key="second" maxlength="60" autocomplete="off" aria-label="الجواب الثاني" placeholder="الجواب الثاني">' : ''}<button class="btn main">ثبّت الجواب</button></form>` : `<p>${mine ? 'اتفقوا، والليدر يكتب الجواب' : `${esc(state.names[t])} يفكرون`}</p>`}</footer></div>`;
+    <div class="qbody ${figure && 'with-shot'}">${figure}<div class="text"><h1 tabindex="-1">${esc(q.question)}</h1><div class="aids">${notes()}${acting ? aidButton(t, 'two') + aidButton(t, 'call') : ''}</div></div></div>
+    <footer class="acts qacts">${acting ? `${open.phase === 0 ? `<button class="btn" data-net="pass">حوّل إلى ${esc(state.names[1 - t])}</button>` : ''}<button class="btn main" data-net="reveal">أظهر الإجابة</button>` : `<p class="whose">${team === t ? 'جاوبوا بالكلام، والليدر يظهر الإجابة' : `الجواب عند ${esc(state.names[t])}`}</p>`}</footer></div>`;
 }
 const photo = (id) => `<img src="${esc(PHOTOS[id].url)}" alt="" loading="lazy" decoding="async" style="object-position:${PHOTOS[id].focus ?? '50% 50%'}">`;
 const card = (c) => `<button class="cat" data-cat="${c.id}"><span class="art">${photo(c.id)}</span><small data-left="${c.id}" hidden></small><i class="stamp"></i><strong dir="auto">${c.name}</strong></button>`;
@@ -151,6 +167,7 @@ function render(moveFocus = true) {
   app.innerHTML = screens[state.screen]();
   if (moveFocus) { app.querySelector('h1')?.focus({ preventScroll: true }); scrollTo(0, 0); }
   if (state.screen === 'pick') { syncPicks(); loadCounts(); }
+  if (net && view?.me.away) app.insertAdjacentHTML('beforeend', '<button class="offline" data-net="back">كنت بعيد وانتقل دورك لغيرك. اضغط هنا إذا رجعت</button>');
   if (net && !linked) app.insertAdjacentHTML('beforeend', '<p class="offline" role="status">انقطع الاتصال، نحاول نرجعك للغرفة</p>');
   if (state.screen === 'result') {
     const s = scores();
@@ -179,8 +196,8 @@ function syncPicks() {
       mine[i] ? `<button class="slot art" data-cat="${mine[i].id}" aria-label="شيل ${catalog[mine[i].id].name}">${photo(mine[i].id)}</button>` : '<span class="slot"></span>').join('')}`;
   }
   if (net) {
-    const mine = state.picks.filter((p) => p.team === view.me.team).length;
-    document.getElementById('turn').textContent = mine < 3 ? `باقي على فريقك ${3 - mine} من 3` : 'فئات فريقك كاملة';
+    document.getElementById('turn').innerHTML = pickStatus();
+    app.querySelector('.cats')?.closest('.sections').classList.toggle('watch', !view.choosing.some((c) => c.me));
     return;
   }
   const left = PICK - state.picks.length, start = document.getElementById('start');
@@ -325,6 +342,7 @@ function enter(code) {
     onView(next) {
       const before = state.screen, asked = state.game?.open?.id, shown = state.game?.open?.revealed;
       view = next;
+      if (view.wait !== null) waitEnds = performance.now() + view.wait;
       state = { group: next.group, names: next.names, picks: next.picks, game: next.game, screen: next.game?.open ? 'question' : SCREENS[next.phase] };
       if (state.game?.open) setClock();
       const moved = before !== state.screen || asked !== state.game?.open?.id || shown !== state.game?.open?.revealed;
@@ -415,7 +433,6 @@ app.addEventListener('change', (e) => { if (e.target.dataset.teamName !== undefi
 app.addEventListener('submit', (e) => {
   e.preventDefault();
   const data = new FormData(e.target, e.submitter);
-  if (e.target.dataset.form === 'answer') return net.send('answer', { text: data.get('text'), second: data.get('second') });
   player.name = data.get('player').trim();
   const code = data.get('room').trim().toUpperCase();
   if (data.get('go') === 'create') enter();
