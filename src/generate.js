@@ -1,11 +1,12 @@
 import { CATEGORIES, LEVELS, SECTIONS } from '../public/categories.js';
 import { QUESTIONS, hash } from './questions.js';
 import { SOURCES, findImage } from './images.js';
+import { BRIEFS } from './briefs.js';
 
-const MIX = [10, 5, 3]; // drafts per run, most for the level with the fewest questions
+const MIX = [14, 9, 7]; // drafts per run, most for the level with the fewest questions
 const LOW_GAMES = 3; // an active group with fewer fresh games than this puts a category first
-const TARGET = 60; // questions per level every category is grown to, i.e. 30 games
-const LIMIT = 200; // never grow past this, whoever is playing
+const TARGET = 50; // questions per level every category is grown to, i.e. 25 games
+const LIMIT = 100; // never grow past this, whoever is playing
 const ACTIVE = 14 * 24 * 60 * 60 * 1000;
 
 const STOP = new Set(['وش', 'اي', 'من', 'مين', 'في', 'ما', 'كم', 'وين', 'اسم', 'اللي', 'هو', 'هي', 'على', 'عن', 'رتب']);
@@ -21,19 +22,21 @@ export function similar(a, b) {
 }
 
 export const SCALE = `ميزان الصعوبة، والفرق بين المستويات لازم يكون واضح ومنطقي:
-- 200: من كل 10 مهتمين بالفئة، 7 إلى 9 يعرفونها بعد لحظة تفكير. مو بديهية. مثال: «إسطنبول أكبر مدينة في تركيا، بس وش العاصمة؟»
-- 400: 4 إلى 7 من 10 يعرفونها. مثال: «أي نهر يمر بفيينا وبودابست وبلغراد؟»
-- 600: 2 إلى 4 من 10 يعرفونها. صعبة، لكن لازم يكون في الجلسة واحد يقدر يجاوبها. مثال: «أكبر مسطح ملحي في العالم، بأي دولة؟» أو «وش العاصمة الدستورية لبوليفيا؟»
+- 200: من كل 100 مهتم بالفئة، 45 إلى 80 يعرفونها بعد لحظة تفكير. نوّعها بين الأسهل والأصعب شوي. مو بديهية. مثال: «إسطنبول أكبر مدينة في تركيا، بس وش العاصمة؟»
+- 400: 20 إلى 44 من 100 يعرفونها. مثال: «أي نهر يمر بفيينا وبودابست وبلغراد؟»
+- 600: 13 إلى 19 من 100 يعرفونها. صعبة، لكن لازم يكون في الجلسة واحد يقدر يجاوبها. مثال: «أكبر مسطح ملحي في العالم، بأي دولة؟» أو «وش العاصمة الدستورية لبوليفيا؟»
 أمثلة على الغلط في 600: لامبورغيني وسؤال «وش الشركة؟» سهل جدًا. علم ساو تومي وبرينسيبي أو سيارة توكر 48 مستحيل على الناس العاديين. الـ600 بينهم: شي سمعوا عنه لكن يحتاج يتذكرونه.
+القاعدة الذهبية: إذا انكشف الجواب لازم الجلسة تقول «إيييه صح!»، مو «وش هذي؟». مثال الأعلام: البرتغال 200، النرويج 400، سريلانكا أو كينيا 600، ساو تومي مرفوض.
 ممنوع نهائيًا الأسئلة الإعجازية: معلومة ما يحفظها أحد حتى المتعمق، مثل «بأي دقيقة طلعت الشخصية؟» أو رقم الحلقة أو تاريخ يوم محدد أو رقم إحصائي دقيق. الصعب لازم يكون فيه ناس يعرفونه ويفرحون فيه.`;
 
 // The judge estimates how many of 100 interested players would know the answer,
 // and the level follows from that. Obvious and impossible questions get none.
-export const levelFor = (knows) => (knows >= 95 || knows < 20 ? null : knows >= 70 ? 200 : knows >= 40 ? 400 : 600);
+export const levelFor = (knows) => (knows > 80 || knows < 13 ? null : knows >= 45 ? 200 : knows >= 20 ? 400 : 600);
 const KNOWS = (name) => `knows: تخيل 100 شاب خليجي بين 18 و35 مهتمين بفئة «${name}» واختاروها بأنفسهم. كم واحد منهم يجاوب صح خلال دقيقة بدون بحث؟ كن واقعي واستخدم المدى كامل، وقارن الأسئلة ببعضها. للقياس:
 - 98: «اللاند كروزر من أي شركة؟». 94: «إسطنبول أكبر مدينة في تركيا، بس وش العاصمة؟»
 - 77: «وش الدولة الوحيدة اللي علمها مو مستطيل ولا مربع؟». 45: «أي شركة سيارات خارقة كان مؤسسها يصنع حراثات؟»
 - 38: «وش اسم سباق الـ24 ساعة المشهور في فرنسا؟». 16: «في الفورمولا 1، أي سيارة اشتهرت بلقب سيارة المروحة؟»
+- علم البرتغال 85، علم النرويج 50، علم سريلانكا 28، علم ساو تومي 8.
 - 6: صورة سيارة توكر 48 وسؤال عن موديلها. 0-3: تفصيلة إعجازية ما يحفظها أحد.`;
 
 // Balance is the heart of the game, so three independent estimates are averaged,
@@ -87,19 +90,28 @@ const see = (items) => items.flatMap(({ n, url }) => [{ type: 'text', text: `ص�
 export async function ask(env, name, properties, system, user) {
   const item = { type: 'object', additionalProperties: false, required: Object.keys(properties), properties };
   const schema = { type: 'object', additionalProperties: false, required: ['items'], properties: { items: { type: 'array', items: item } } };
-  const res = await fetch('https://api.openai.com/v1/chat/completions', {
+  const request = () => fetch('https://api.openai.com/v1/chat/completions', {
     method: 'POST',
     headers: { 'content-type': 'application/json', authorization: `Bearer ${env.OPENAI_API_KEY}` },
     body: JSON.stringify({
       model: env.OPENAI_MODEL,
+      service_tier: 'flex', // half price, slower
       messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
       response_format: { type: 'json_schema', json_schema: { name, strict: true, schema } },
     }),
   });
+  let res = await request();
+  // Flex refuses work when OpenAI is busy; that is not billed, so wait and retry.
+  for (let i = 1; res.status === 429 && i <= 5; i++) {
+    if ((await res.clone().text()).includes('insufficient_quota')) break;
+    await new Promise((r) => setTimeout(r, i * 4000));
+    res = await request();
+  }
   if (!res.ok) throw new Error(`OpenAI ${res.status}: ${(await res.text()).slice(0, 300)}`);
   const data = await res.json(), choice = data.choices[0];
-  // gpt-6-luna list price: $0.10 in and $0.50 out per million tokens.
-  env.spent = (env.spent ?? 0) + data.usage.prompt_tokens * 0.1 + data.usage.completion_tokens * 0.5;
+  // gpt-6-luna list price: $0.10 in and $0.50 out per million tokens, half of that on Flex.
+  const rate = data.service_tier === 'flex' ? 0.5 : 1;
+  env.spent = (env.spent ?? 0) + (data.usage.prompt_tokens * 0.1 + data.usage.completion_tokens * 0.5) * rate;
   if (choice.finish_reason !== 'stop' || !choice.message.content) throw new Error(`OpenAI stopped early: ${choice.finish_reason}`);
   return JSON.parse(choice.message.content).items;
 }
@@ -131,15 +143,16 @@ export async function neediest(db, now = Date.now()) {
 
 export async function generate(env, category, { picturesOnly = false } = {}) {
   const { results: remembered } = await env.DB
-    .prepare('SELECT question, answer, level, image, status FROM ai_questions WHERE category = ? ORDER BY created_at').bind(category).all();
-  const memory = [...QUESTIONS.filter((q) => q.category === category), ...remembered];
+    .prepare('SELECT id, question, answer, level, image, status FROM ai_questions WHERE category = ? ORDER BY created_at').bind(category).all();
+  const stored = new Set(remembered.map((q) => q.id));
+  const memory = [...QUESTIONS.filter((q) => q.category === category && !stored.has(q.id)), ...remembered];
   const size = (l) => memory.filter((q) => q.level === l && q.status !== 'rejected').length;
   const wanted = [...LEVELS].sort((a, b) => size(a) - size(b)).map((l, i) => `${MIX[i]} أسئلة بمستوى ${l}`).join('، ');
   const section = SECTIONS.find((s) => s.categories.some((c) => c.id === category));
   const { name } = section.categories.find((c) => c.id === category);
 
   const written = await ask(env, 'questions', { level: { type: 'integer', enum: LEVELS }, question: { type: 'string' }, answer: { type: 'string' }, ...picture }, WRITER,
-    `القسم: ${section.name}\nالفئة: ${name}\nاكتب ${wanted}.${picturesOnly ? ' كلها أسئلة تحتاج صورة.' : ''}\n\nذاكرتك: هذي أسئلة سبق وانكتبت أو انرفضت. لا تكررها ولا تسأل عن نفس المعلومة بصياغة ثانية:\n${memory.map((q) => `- ${q.question} (${q.answer})`).join('\n')}`);
+    `القسم: ${section.name}\nالفئة: ${name}\n${BRIEFS[category] ? `نطاق الفئة: ${BRIEFS[category]}\n` : ''}اكتب ${wanted}.${picturesOnly ? ' كلها أسئلة تحتاج صورة.' : ''}\n\nذاكرتك: هذي أسئلة سبق وانكتبت أو انرفضت. لا تكررها ولا تسأل عن نفس المعلومة بصياغة ثانية:\n${memory.map((q) => `- ${q.question} (${q.answer})`).join('\n')}`);
 
   // Drop repeats first, then look up a real picture for each draft that is left.
   const known = memory.map(signature);
@@ -151,7 +164,7 @@ export async function generate(env, category, { picturesOnly = false } = {}) {
     known.push(sig);
     return true;
   });
-  const used = new Set([...remembered.flatMap((q) => (q.image ? [JSON.parse(q.image).url] : []))]);
+  const used = new Set(memory.flatMap((q) => (q.image ? [(typeof q.image === 'string' ? JSON.parse(q.image) : q.image).url] : [])));
   const images = [];
   for (const q of drafts) images.push(isPicture(q) ? await findImage(q, used) : null);
   const shown = drafts.flatMap((q, n) => (images[n] ? [{ n, url: images[n].url }] : []));
@@ -163,7 +176,7 @@ export async function generate(env, category, { picturesOnly = false } = {}) {
     [{ type: 'text', text: `الفئة: ${name}\n${drafts.map((q, n) => `${n}. ${q.question}`).join('\n')}` }, ...see(shown)]);
   const answers = new Map(blind.map((b) => [b.n, b]));
   const verdicts = await ask(env, 'verdicts', { n: { type: 'integer' }, problem: { type: 'string' }, flawed: { type: 'boolean' }, same: { type: 'boolean' }, picture_score: { type: 'integer' } },
-    `راجع كل سؤال كمدقق حقائق متشدد. اكتب في problem أي معلومة غلط أو مشكوك فيها داخل نص السؤال نفسه (اسم، علاقة، لقب، ترتيب أحداث)، أو إذا النص يكشف الإجابة، أو صياغته ركيكة، أو السؤال برا فئة «${name}»، أو سؤال إعجازي ما يحفظه أحد. إذا ما فيه شي اتركه فاضي. flawed صح إذا فيه مشكلة أو مو متأكد.
+    `راجع كل سؤال كمدقق حقائق متشدد. اكتب في problem أي معلومة غلط أو مشكوك فيها داخل نص السؤال نفسه (اسم، علاقة، لقب، ترتيب أحداث)، أو إذا النص يكشف الإجابة، أو صياغته ركيكة، أو السؤال برا فئة «${name}»${BRIEFS[category] ? ` (${BRIEFS[category]})` : ''}، أو سؤال إعجازي ما يحفظه أحد. إذا ما فيه شي اتركه فاضي. flawed صح إذا فيه مشكلة أو مو متأكد.
 بعدها قارن الإجابتين: same صح فقط إذا معناهم واحد.
 ${QUALITY}`,
     [{ type: 'text', text: drafts.map((q, n) => `${n}. ${isPicture(q) ? '(سؤال صورة) ' : ''}السؤال: ${q.question}\nالأولى: ${q.answer}\nالثانية: ${answers.get(n)?.answer ?? ''}`).join('\n') }, ...see(shown)]);
