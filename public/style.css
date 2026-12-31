@@ -247,9 +247,13 @@ dialog h2 { margin-bottom: 18px; }
 .who .btn[aria-pressed=true] { box-shadow: 0 0 0 4px var(--card), 0 0 0 8px var(--ink); }
 .who .btn.team[disabled] { background: var(--team); color: var(--on); opacity: .75; }
 .offline { position: fixed; inset-inline: 0; top: 0; z-index: 5; padding: 12px; text-align: center; background: var(--solid); color: var(--on-solid); font-weight: 600; }
-@media (max-width: 640px) { .team > .glyph { max-width: 80%; }
+@media (max-width: 640px) { .team { padding: 18px 10px; } .dock .btn { padding-inline: 24px; } }
+.team > .glyph { max-width: 80%; }
 @media (max-width: 900px) and (orientation: portrait) { .bar .whose { flex: 1 1 100%; } }
 @media (max-width: 640px) { .head .btn { flex: none; padding-inline: 16px; font-size: 15px; } .team .btn { width: 100%; padding-inline: 8px; } }
 .count { display: inline-grid; place-items: center; min-width: 2.2em; margin-inline-end: 10px; padding: 2px 8px; border-radius: 99px; background: var(--solid); color: var(--on-solid); }
 .watch .cat { cursor: default; } .watch .cat:active, .watch .cat:hover { transform: none; }
 button.offline { width: 100%; border: 0; }
+[hidden] { display: none !important; }
+.whose { display: flex; align-items: center; justify-content: center; gap: 8px; } .whose svg { width: 20px; height: 20px; }
+.qacts > .acts { flex: 1 1 100%; width: 100%; } .qacts > .whose { margin: auto; }

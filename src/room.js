@@ -4,18 +4,20 @@ import { drawGame, remember, stocked } from './bank.js';
 
 const TIMES = [60, 30]; // the team whose turn it is, then the other team
 const CALL = 60;
-const WAIT = { pick: 60, leader: 30, start: 5, open: 45, vote: 30 }; // seconds before a missing player is passed over
+const WAIT = { pick: 60, leader: 30, start: 5, idle: 180 }; // seconds before a missing player is passed over
 const EACH = PICK / 2;
 const IDLE = 6 * 60 * 60 * 1000;
 const IDS = new Set(CATEGORIES.map((c) => c.id));
+const NAMES = ['فريق صاد', 'فريق عين'];
 const clean = (text, max) => String(text ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
-// The referee. It alone knows the answers and the clock; devices only show what
-// it sends them, and it ignores any move that is not that player's to make.
+
+// Keeps every device in a room on the same screen. Whoever made the room leads it
+// and runs the game; the server keeps the clock, the draw and the answers.
 export class Room extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     ctx.blockConcurrencyWhile(async () => {
-      this.s = (await ctx.storage.get('state')) ?? null;
+      this.s = (await ctx.storage.get('room')) ?? null;
     });
   }
 
@@ -24,13 +26,13 @@ export class Room extends DurableObject {
     if (!/^[\w-]{8,40}$/.test(id)) return new Response('bad id', { status: 400 });
     if (!this.s) {
       if (url.searchParams.get('create') !== '1') return this.refuse('ما لقينا غرفة بهالرمز. تأكد منه.');
-      this.s = { group: clean(url.searchParams.get('group'), 6), phase: 'lobby', players: [], names: ['فريق صاد', 'فريق عين'], ready: [false, false], pickers: [], stage: null, until: null, game: null };
+      this.s = { group: clean(url.searchParams.get('group'), 6), host: id, phase: 'lobby', players: [], names: [...NAMES], slots: [], stage: null, until: null, game: null };
     }
     const known = this.s.players.find((p) => p.id === id);
     if (known) Object.assign(known, { name, away: false });
     else {
       const size = (t) => this.s.players.filter((p) => p.team === t).length;
-      this.s.players.push({ id, name, team: size(0) <= size(1) ? 0 : 1 });
+      this.s.players.push({ id, name, team: size(0) <= size(1) ? 0 : 1, away: false });
     }
     const [client, server] = Object.values(new WebSocketPair());
     this.ctx.acceptWebSocket(server, [id]);
@@ -49,87 +51,16 @@ export class Room extends DurableObject {
   online(id) {
     return this.ctx.getWebSockets(id).some((ws) => ws.readyState === 1);
   }
-  // Connected members come first, in the order they joined; whoever missed their move comes last.
-  members(team) {
-    const all = this.s.players.filter((p) => p.team === team), here = all.filter((p) => this.online(p.id));
-    return [...here.filter((p) => !p.away), ...here.filter((p) => p.away), ...all.filter((p) => !this.online(p.id))];
+  here(p) {
+    return !p.away && this.online(p.id);
   }
-  leader(team) {
-    return this.members(team)[0]?.id;
+  // The room's maker leads. While they are gone, the first player to have joined stands in.
+  leader() {
+    const { host, players } = this.s, order = [...players.filter((p) => p.id === host), ...players.filter((p) => p.id !== host)];
+    return (order.find((p) => this.here(p)) ?? order.find((p) => this.online(p.id)) ?? order[0]).id;
   }
   wait(seconds) {
     this.s.until = seconds ? Date.now() + seconds * 1000 : null;
-  }
-  // The leader did not move in time: the next one present takes over, if there is one.
-  replaceLeader(team) {
-    const [first, second] = this.members(team);
-    if (!second || second.away || !this.online(second.id)) return false;
-    this.s.players.find((p) => p.id === first.id).away = true;
-    return true;
-  }
-  // Three members of each team, drawn at random, choose one category each.
-  drawPickers() {
-    const s = this.s;
-    s.pickers = [0, 1].flatMap((team) => {
-      const here = this.members(team).filter((p) => this.online(p.id) && !p.away), pool = here.length ? here : this.members(team);
-      const order = pool.map((p) => ({ id: p.id, r: Math.random() })).sort((a, b) => a.r - b.r);
-      return Array.from({ length: EACH }, (_, i) => ({ team, id: order[i % order.length].id, done: null }));
-    });
-    s.stage = 'pick';
-    this.wait(WAIT.pick);
-  }
-  async startGame() {
-    const s = this.s, categories = s.pickers.map((p) => p.done), questions = await drawGame(s.group, categories, this.env.DB);
-    if (!questions) return this.drawPickers();
-    s.game = { categories, questions, turn: Math.random() < 0.5 ? 0 : 1, log: [], open: null, live: [] };
-    s.phase = 'play';
-    this.wait(WAIT.open);
-  }
-  async openQuestion(id) {
-    const g = this.s.game;
-    g.open = { id, team: g.turn, phase: 0, endsAt: Date.now() + TIMES[0] * 1000, span: TIMES[0] * 1000, votes: [null, null], revealed: false };
-    this.wait(0);
-    await remember(this.s.group, id, this.env.DB);
-  }
-  settle(win) {
-    const g = this.s.game;
-    g.log.push({ id: g.open.id, win, turn: g.turn, aids: g.live });
-    Object.assign(g, { live: [], open: null, turn: 1 - g.turn });
-    if (g.log.length === g.questions.length) this.s.phase = 'result';
-    this.wait(this.s.phase === 'result' ? 0 : WAIT.open);
-  }
-  // Someone's time to move ran out.
-  async late() {
-    const s = this.s, g = s.game;
-    this.wait(0);
-    if (s.phase === 'pick') {
-      const missing = s.pickers.filter((p) => !p.done);
-      if (s.stage === 'start') return this.startGame();
-      if (s.stage === 'pick') {
-        for (const p of missing) {
-          const player = s.players.find((x) => x.id === p.id);
-          if (player) player.away = true;
-        }
-        for (const p of missing) p.id = this.leader(p.team);
-        s.stage = 'leader';
-        return this.wait(WAIT.leader);
-      }
-      const free = (await stocked(s.group, this.env.DB)).filter((c) => !s.pickers.some((p) => p.done === c)).sort(() => Math.random() - 0.5);
-      for (const p of missing) p.done = free.pop();
-      s.stage = 'start';
-      return this.wait(WAIT.start);
-    }
-    if (s.phase !== 'play') return;
-    if (g.open) {
-      // One leader answered and the other is missing: that answer stands. If they
-      // still disagree, nobody scores.
-      const [a, b] = g.open.votes;
-      for (const t of [0, 1]) if (g.open.votes[t] === null) this.replaceLeader(t);
-      return this.settle(a === null || b === null ? a ?? b ?? -1 : -1);
-    }
-    if (this.replaceLeader(g.turn)) return this.wait(WAIT.open);
-    const left = g.questions.filter((q) => !g.log.some((l) => l.id === q.id));
-    return this.openQuestion(left[Math.floor(Math.random() * left.length)].id);
   }
 
   async webSocketMessage(ws, raw) {
@@ -137,164 +68,216 @@ export class Room extends DurableObject {
     try { m = JSON.parse(raw); } catch { return; }
     const me = this.s?.players.find((p) => p.id === this.ctx.getTags(ws)[0]);
     if (!me || typeof m?.type !== 'string' || raw.length > 500) return;
-    // Any move means they are back.
     const back = me.away;
-    me.away = false;
-    const move = this.moves[m.type];
-    if (back) await this.sync();
-    if (move && (await move.call(this, me, m, this.leader(me.team) === me.id)) !== false) await this.sync();
+    me.away = false; // any move means they are back
+    const leads = this.leader() === me.id, move = Object.hasOwn(this.moves, m.type) ? this.moves[m.type] : null;
+    const done = move && (await move.call(this, me, m, leads)) !== false;
+    if (done && leads && this.s.game) this.wait(WAIT.idle);
+    if (done || back) await this.sync();
   }
   async webSocketClose(ws) {
     try { ws.close(); } catch { /* already closed */ }
     if (!this.s) return;
-    // A category chooser who leaves hands over at once to someone who is here.
-    if (this.s.phase === 'pick') {
-      for (const p of this.s.pickers) {
-        if (p.done || this.online(p.id)) continue;
-        const busy = (id) => this.s.pickers.filter((x) => x.id === id).length;
-        const next = this.members(p.team).filter((x) => this.online(x.id) && !x.away).sort((a, b) => busy(a.id) - busy(b.id))[0];
-        if (next) p.id = next.id;
-      }
+    // A category chooser who leaves hands over at once to a teammate who is here.
+    for (const slot of this.s.phase === 'pick' ? this.s.slots : []) {
+      if (slot.done || this.online(slot.id)) continue;
+      const load = (id) => this.s.slots.filter((x) => x.id === id).length;
+      const next = this.s.players.filter((p) => p.team === slot.team && this.here(p)).sort((a, b) => load(a.id) - load(b.id))[0];
+      slot.id = next?.id ?? this.leader();
     }
     await this.sync();
+  }
+
+  // Three members of each team, drawn at random, choose one category each.
+  drawSlots() {
+    this.s.slots = [0, 1].flatMap((team) => {
+      const all = this.s.players.filter((p) => p.team === team), present = all.filter((p) => this.here(p));
+      const order = (present.length ? present : all).map(({ id }) => ({ id, r: Math.random() })).sort((a, b) => a.r - b.r);
+      return Array.from({ length: EACH }, (_, i) => ({ team, id: order[i % order.length].id, done: null }));
+    });
+    Object.assign(this.s, { phase: 'pick', stage: 'pick', game: null });
+    this.wait(WAIT.pick);
+  }
+  async startGame() {
+    const categories = this.s.slots.map((x) => x.done), questions = await drawGame(this.s.group, categories, this.env.DB);
+    if (!questions) return this.drawSlots();
+    for (const p of this.s.players) p.away = false; // missing a pick does not count against anyone now
+    Object.assign(this.s, { phase: 'play', game: { categories, questions, turn: Math.random() < 0.5 ? 0 : 1, log: [], open: null, live: [] } });
+    this.wait(WAIT.idle);
   }
 
   moves = {
     back() {},
     team(me, { team }) {
       if (this.s.phase !== 'lobby' || ![0, 1].includes(team)) return false;
-      // Joining last keeps the leader who was already there.
-      this.s.players = [...this.s.players.filter((p) => p !== me), { ...me, team }];
-      this.s.ready = [false, false];
+      me.team = team;
     },
-    name(me, { name }, leads) {
-      if (!leads || this.s.game) return false;
-      this.s.names[me.team] = clean(name, 18) || ['فريق صاد', 'فريق عين'][me.team];
+    name(me, { team, name }, leads) {
+      if (!leads || this.s.phase !== 'lobby' || ![0, 1].includes(team)) return false;
+      this.s.names[team] = clean(name, 18) || NAMES[team];
     },
-    // One leader says ready, the other answers, and everyone goes in together.
-    ready(me, _, leads) {
-      const s = this.s;
-      if (!leads || s.phase !== 'lobby') return false;
-      s.ready[me.team] = !s.ready[me.team];
-      if (!s.ready[0] || !s.ready[1]) return;
-      s.ready = [false, false];
-      s.phase = 'pick';
-      this.drawPickers();
+    start(me, _, leads) {
+      if (!leads || this.s.phase !== 'lobby' || ![0, 1].every((t) => this.s.players.some((p) => p.team === t))) return false;
+      this.drawSlots();
     },
     pick(me, { id }) {
       const s = this.s;
       if (s.phase !== 'pick' || s.stage === 'start' || !IDS.has(id)) return false;
-      const taken = s.pickers.find((p) => p.done === id);
+      const taken = s.slots.find((x) => x.done === id);
       if (taken) {
         if (taken.id !== me.id) return false;
         taken.done = null;
         return;
       }
-      const slot = s.pickers.find((p) => p.id === me.id && !p.done);
+      const slot = s.slots.find((x) => x.id === me.id && !x.done);
       if (!slot) return false;
       slot.done = id;
-      if (s.pickers.every((p) => p.done)) {
+      if (s.slots.every((x) => x.done)) {
         s.stage = 'start';
         this.wait(WAIT.start);
       }
     },
     async open(me, { id }, leads) {
       const g = this.s.game;
-      if (!leads || !g || g.open || this.s.phase !== 'play' || g.turn !== me.team) return false;
-      if (!g.questions.some((q) => q.id === id) || g.log.some((l) => l.id === id)) return false;
-      await this.openQuestion(id);
+      if (!leads || this.s.phase !== 'play' || g.open || !g.questions.some((q) => q.id === id) || g.log.some((l) => l.id === id)) return false;
+      g.open = { id, team: g.turn, phase: 0, revealed: false, paused: false };
+      this.clock(TIMES[0]);
+      await remember(this.s.group, id, this.env.DB);
     },
+    // A help is pressed so that everyone sees it is used. Only a player of that team or the leader can.
     aid(me, { aid }, leads) {
-      const g = this.s.game;
-      if (!leads || !g || !['pit', 'block', 'two', 'call'].includes(aid)) return false;
-      const mine = (a) => a[0] === me.team && a[1] === aid;
-      if (g.live.some(mine) || g.log.some((l) => l.aids.some(mine))) return false;
-      if (aid === 'pit' || aid === 'block' ? g.open || g.turn !== me.team : !g.open || g.open.revealed || g.open.team !== me.team) return false;
-      g.live.push([me.team, aid]);
-      if (aid === 'call') Object.assign(g.open, { endsAt: Date.now() + CALL * 1000, span: CALL * 1000 });
+      const g = this.s.game, o = g?.open, before = aid === 'pit' || aid === 'block';
+      if (this.s.phase !== 'play' || (!before && aid !== 'two' && aid !== 'call') || (before ? o : !o || o.revealed)) return false;
+      const team = before ? g.turn : o.team, mine = (a) => a[0] === team && a[1] === aid;
+      if (!leads && me.team !== team) return false;
+      if (g.log.some((l) => l.aids.some(mine))) return false;
+      const i = g.live.findIndex(mine);
+      if (i >= 0) {
+        if (aid === 'call') return false;
+        g.live.splice(i, 1);
+        return;
+      }
+      g.live.push([team, aid]);
+      if (aid === 'call') this.clock(CALL);
     },
-    // Answers are spoken. The team being asked either hands over or shows the answer.
+    pause(me, _, leads) {
+      const o = this.s.game?.open;
+      if (!leads || !o || o.revealed) return false;
+      if (o.paused) Object.assign(o, { paused: false, endsAt: Date.now() + o.left });
+      else Object.assign(o, { paused: true, left: this.left(o), endsAt: null });
+    },
     pass(me, _, leads) {
       const o = this.s.game?.open;
-      if (!leads || !o || o.revealed || o.phase !== 0 || o.team !== me.team) return false;
-      this.next();
+      if (!leads || !o || o.revealed || o.phase !== 0) return false;
+      this.pass();
     },
     reveal(me, _, leads) {
       const o = this.s.game?.open;
-      if (!leads || !o || o.revealed || o.team !== me.team) return false;
-      this.reveal();
+      if (!leads || !o || o.revealed) return false;
+      Object.assign(o, { revealed: true, endsAt: null });
     },
-    // Points count only when both leaders choose the same result.
-    vote(me, { win }, leads) {
-      const g = this.s.game, o = g?.open;
-      if (!leads || !o?.revealed || ![0, 1, -1].includes(win)) return false;
-      o.votes[me.team] = win;
-      if (o.votes[0] === null || o.votes[0] !== o.votes[1]) return;
-      this.settle(win);
+    award(me, { win }, leads) {
+      const g = this.s.game;
+      if (!leads || !g?.open?.revealed || ![0, 1, -1].includes(win)) return false;
+      g.log.push({ id: g.open.id, win, turn: g.turn, aids: g.live });
+      Object.assign(g, { live: [], open: null, turn: 1 - g.turn });
+      if (g.log.length === g.questions.length) this.s.phase = 'result';
+    },
+    undo(me, _, leads) {
+      const g = this.s.game;
+      if (!leads || this.s.phase !== 'play' || g.open || !g.log.length) return false;
+      Object.assign(g, { turn: g.log.pop().turn, live: [] });
+    },
+    finish(me, _, leads) {
+      if (!leads || this.s.phase !== 'play' || this.s.game.open) return false;
+      this.s.phase = 'result';
     },
     again(me, _, leads) {
       if (!leads || this.s.phase !== 'result') return false;
-      Object.assign(this.s, { phase: 'pick', game: null, ready: [false, false] });
-      this.drawPickers();
+      this.drawSlots();
     },
   };
 
-  reveal() {
-    Object.assign(this.s.game.open, { revealed: true, endsAt: null });
-    this.wait(WAIT.vote);
+  clock(seconds) {
+    Object.assign(this.s.game.open, { endsAt: Date.now() + seconds * 1000, span: seconds * 1000, paused: false });
   }
-  next() {
+  left(o) {
+    return o.paused ? o.left : o.endsAt ? Math.max(0, o.endsAt - Date.now()) : 0;
+  }
+  pass() {
     const o = this.s.game.open;
-    if (o.phase === 0) Object.assign(o, { phase: 1, team: 1 - o.team, endsAt: Date.now() + TIMES[1] * 1000, span: TIMES[1] * 1000 });
-    else this.reveal();
+    Object.assign(o, { phase: 1, team: 1 - o.team });
+    this.clock(TIMES[1]);
   }
 
+  // Someone's time to move ran out.
+  async late() {
+    const s = this.s;
+    this.wait(0);
+    if (s.phase === 'pick') {
+      if (s.stage === 'start') return this.startGame();
+      const missing = s.slots.filter((x) => !x.done);
+      if (s.stage === 'pick') {
+        for (const x of missing) s.players.find((p) => p.id === x.id).away = true;
+        for (const x of missing) x.id = this.leader();
+        s.stage = 'leader';
+        return this.wait(WAIT.leader);
+      }
+      const free = (await stocked(s.group, this.env.DB)).filter((c) => !s.slots.some((x) => x.done === c)).sort(() => Math.random() - 0.5);
+      for (const x of missing) x.done = free.pop();
+      s.stage = 'start';
+      return this.wait(WAIT.start);
+    }
+    // A silent leader is replaced, as long as someone else is here to lead.
+    if (s.phase === 'play' && s.players.filter((p) => this.here(p)).length > 1) s.players.find((p) => p.id === this.leader()).away = true;
+    this.wait(WAIT.idle);
+  }
+
+  due() {
+    const o = this.s.game?.open;
+    const times = [o && !o.revealed && o.phase === 0 ? o.endsAt : null, this.ctx.getWebSockets().length ? this.s.until : null].filter(Boolean);
+    return times.length ? Math.min(...times) : Date.now() + IDLE;
+  }
   async alarm() {
-    const o = this.s?.game?.open;
-    if (o && !o.revealed) {
-      if (Date.now() < o.endsAt - 50) return this.ctx.storage.setAlarm(o.endsAt);
-      this.next();
-      return this.sync();
+    if (!this.s) return;
+    const now = Date.now() + 50, o = this.s.game?.open;
+    if (!this.ctx.getWebSockets().length && !(o && !o.revealed && o.phase === 0 && o.endsAt)) {
+      this.s = null;
+      return this.ctx.storage.deleteAll();
     }
-    if (this.ctx.getWebSockets().length) {
-      if (this.s?.until && Date.now() >= this.s.until - 50) await this.late();
-      return this.s && this.sync();
-    }
-    this.s = null;
-    await this.ctx.storage.deleteAll();
+    if (o && !o.revealed && o.phase === 0 && o.endsAt && now >= o.endsAt) this.pass();
+    else if (this.s.until && now >= this.s.until) await this.late();
+    await this.sync();
   }
 
   // What a device is sent: never a question before it opens, or an answer before it is shown.
   view(id) {
-    const s = this.s, me = s.players.find((p) => p.id === id), g = s.game, o = g?.open;
+    const s = this.s, me = s.players.find((p) => p.id === id), g = s.game, o = g?.open, leader = this.leader();
     const done = new Set(g?.log.map((l) => l.id));
     return {
-      me: { id, team: me.team, leader: this.leader(me.team) === id, away: Boolean(me.away) },
-      wait: s.until ? Math.max(0, s.until - Date.now()) : null, stage: s.stage,
-      phase: s.phase, names: s.names, ready: s.ready, group: s.group,
-      players: s.players.map((p) => ({ name: p.name, team: p.team, me: p.id === id, leader: this.leader(p.team) === p.id, online: this.online(p.id), away: Boolean(p.away) })),
-      picks: s.pickers.filter((p) => p.done).map((p) => ({ id: p.done, team: p.team, mine: p.id === id })),
-      choosing: s.phase === 'pick' ? s.pickers.filter((p) => !p.done).map((p) => ({ team: p.team, me: p.id === id, name: s.players.find((x) => x.id === p.id)?.name })) : [],
+      me: { team: me.team, leader: leader === id, away: me.away },
+      leader: s.players.find((p) => p.id === leader).name,
+      phase: s.phase, stage: s.stage, names: s.names, group: s.group,
+      wait: s.phase === 'pick' && s.until ? Math.max(0, s.until - Date.now()) : null,
+      players: s.players.map((p) => ({ name: p.name, team: p.team, me: p.id === id, leader: p.id === leader, online: this.online(p.id), away: p.away })),
+      picks: s.slots.filter((x) => x.done).map((x) => ({ id: x.done, team: x.team })),
+      choosing: s.phase === 'pick' ? s.slots.filter((x) => !x.done).map((x) => ({ team: x.team, me: x.id === id, name: s.players.find((p) => p.id === x.id).name })) : [],
       game: g && {
         categories: g.categories, turn: g.turn, log: g.log, live: g.live,
         questions: g.questions.map(({ id: q, category, level, question, answer, image }) => {
           const open = o?.id === q;
           return { id: q, category, level, ...(open || done.has(q) ? { question, image } : {}), ...((open && o.revealed) || done.has(q) ? { answer } : {}) };
         }),
-        open: o && {
-          id: o.id, team: o.team, phase: o.phase, span: o.span, left: o.endsAt ? Math.max(0, o.endsAt - Date.now()) : 0, revealed: o.revealed, votes: o.votes,
-        },
+        open: o && { id: o.id, team: o.team, phase: o.phase, span: o.span, left: this.left(o), paused: o.paused, revealed: o.revealed },
       },
     };
   }
 
   async sync() {
-    await this.ctx.storage.put('state', this.s);
-    const o = this.s.game?.open;
-    await this.ctx.storage.setAlarm(o && !o.revealed ? o.endsAt : (this.ctx.getWebSockets().length && this.s.until) || Date.now() + IDLE);
+    await this.ctx.storage.put('room', this.s);
+    await this.ctx.storage.setAlarm(this.due());
     for (const ws of this.ctx.getWebSockets()) {
-      const [id] = this.ctx.getTags(ws);
-      try { ws.send(JSON.stringify(this.view(id))); } catch { /* it is closing */ }
+      try { ws.send(JSON.stringify(this.view(this.ctx.getTags(ws)[0]))); } catch { /* it is closing */ }
     }
   }
 }
