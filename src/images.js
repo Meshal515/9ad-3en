@@ -54,19 +54,47 @@ export const SOURCES = {
     const { data } = (await get(`https://store.steampowered.com/api/appdetails?appids=${hit.id}&filters=screenshots`))[hit.id];
     return data?.screenshots?.map((x) => ({ url: x.path_full, page: `https://store.steampowered.com/app/${hit.id}/`, credit: 'Steam' }));
   },
-  // Free-licensed lead images only (pilicense=free).
-  async wikipedia(title) {
-    const { query } = await get(`https://en.wikipedia.org/w/api.php?${new URLSearchParams({ action: 'query', titles: title, redirects: 1, prop: 'pageimages', piprop: 'thumbnail|name', pithumbsize: 960, pilicense: 'free', format: 'json' })}`);
-    const p = Object.values(query?.pages ?? {})[0];
-    return p?.thumbnail ? { url: p.thumbnail.source.split('?')[0], page: `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(p.pageimage)}`, credit: 'Wikimedia Commons' } : null;
+  // "One Piece | 5x12": a still from that exact episode.
+  async cinemeta_episode(search) {
+    const [, name, season, episode] = search.match(/^(.+?)\s*\|\s*(\d+)x(\d+)$/) ?? [];
+    if (!name) return null;
+    const { metas = [] } = await get(`https://v3-cinemeta.strem.io/catalog/series/top/search=${encodeURIComponent(name)}.json`);
+    const hit = metas.find((m) => plain(m.name) === plain(name)) ?? metas[0];
+    if (!hit || !matches(hit.name, name)) return null;
+    const { meta } = await get(`https://v3-cinemeta.strem.io/meta/series/${hit.id}.json`);
+    const video = meta?.videos?.find((v) => v.season === +season && v.episode === +episode);
+    return video?.thumbnail && { url: video.thumbnail, page: `https://www.imdb.com/title/${hit.id}/`, credit: 'Cinemeta' };
   },
+  // ISO country code, such as "pt".
+  async flag(code) {
+    const id = code.toLowerCase();
+    return /^[a-z]{2}$/.test(id) ? { url: `https://flagcdn.com/w640/${id}.png`, page: 'https://flagcdn.com', credit: 'Flagpedia' } : null;
+  },
+  // Free-licensed lead images only (pilicense=free).
+  wikipedia: async (title) => (await wikipediaPictures([title])).get(title) ?? null,
 };
 
+// One request for up to 50 articles, because Wikipedia limits how often it is asked.
+export async function wikipediaPictures(titles) {
+  const found = new Map();
+  if (!titles.length) return found;
+  const { query } = await get(`https://en.wikipedia.org/w/api.php?${new URLSearchParams({ action: 'query', titles: titles.slice(0, 50).join('|'), redirects: 1, prop: 'pageimages', piprop: 'thumbnail|name', pilimit: 50, pithumbsize: 960, pilicense: 'free', format: 'json' })}`);
+  const renamed = new Map([...(query?.normalized ?? []), ...(query?.redirects ?? [])].map((r) => [r.from, r.to]));
+  const pages = new Map(Object.values(query?.pages ?? {}).map((p) => [p.title, p]));
+  for (const title of titles) {
+    let name = title;
+    for (let i = 0; i < 3 && renamed.has(name); i++) name = renamed.get(name);
+    const p = pages.get(name);
+    if (p?.thumbnail) found.set(title, { url: p.thumbnail.source.split('?')[0], page: `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(p.pageimage)}`, credit: 'Wikimedia Commons' });
+  }
+  return found;
+}
+
 // `used` holds every link already taken, so no picture ever appears twice.
-export async function findImage({ source, query }, used = new Set()) {
+export async function findImage({ source, query }, used = new Set(), wiki = new Map()) {
   if (!SOURCES[source] || !query?.trim()) return null;
   try {
-    for (const hit of [(await SOURCES[source](query.trim())) ?? []].flat()) {
+    for (const hit of [(source === 'wikipedia' && wiki.size ? wiki.get(query.trim()) : await SOURCES[source](query.trim())) ?? []].flat()) {
       if (!hit?.url || used.has(hit.url)) continue;
       used.add(hit.url);
       // Some catalogue entries point at pictures that no longer exist.

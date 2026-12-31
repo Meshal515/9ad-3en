@@ -1,6 +1,6 @@
 import { CATEGORIES, LEVELS, SECTIONS } from '../public/categories.js';
 import { QUESTIONS, hash } from './questions.js';
-import { SOURCES, findImage } from './images.js';
+import { SOURCES, findImage, wikipediaPictures } from './images.js';
 import { BRIEFS } from './briefs.js';
 
 const MIX = [14, 9, 7]; // drafts per run, most for the level with the fewest questions
@@ -57,11 +57,15 @@ export async function grade(env, name, questions) {
 const PICTURE_RULE = `قاعدة الصور: الصورة للسؤال اللي يحتاجها فقط، يعني اللاعب ما يقدر يجاوب بدونها.
 - يحتاج صورة: «هالغلاف من أي موسم؟»، «هالشخصية وش اسمها؟»، «هالشخصية ظهرت بأي آرك؟»، «هالمشهد من أي فيلم؟»، «هالسيارة وش موديلها؟»، «هالشعار لأي شركة؟»، «هالمعلم في أي مدينة؟».
 - ما يحتاج صورة: «وش عاصمة كندا؟» وأي سؤال نصه يكفي. هذا source يكون none وquery فاضي.
+إذا السؤال وصف لشخصية أو مكان أو سيارة أو لحظة، اقلبه سؤال صورة بدل الوصف. مثال: بدل «فارس مدرع يحمل مطرقة في أوفر واتش» حط صورته واسأل «وش اسم هالشخصية ومن أي لعبة؟».
+نوّع بين أسئلة الصور: اسم الشخصية، الآرك، اللحظة، المكان، الموديل. وصعوبتها من شهرة الموضوع: بطل معروف 200، شخصية ثانوية 400، شخصية قليل اللي يتذكرها 600.
 إذا السؤال يحتاج صورة، حدد source وquery (بالإنجليزي، اسم واحد دقيق لموضوع الصورة):
 - anilist_character: شخصية أنمي، وأضف اسم الأنمي بعد | مثل «Pain | Naruto». anilist_anime: غلاف موسم أنمي بعنوانه الدقيق، مثل «Shingeki no Kyojin Season 3».
-- cinemeta_movie / cinemeta_series: مشهد من فيلم / مسلسل بعنوانه الإنجليزي.
-- steam_game: لقطة من لعبة فيديو على Steam.
-- wikipedia: أي شي ثاني (سيارة، مكان، حيوان، أكلة، ملعب، علم، شعار)، بعنوان مقالته الإنجليزية بالضبط.
+- cinemeta_episode: لقطة من حلقة محددة من مسلسل أو أنمي، بصيغة «Breaking Bad | 4x13». ممتازة لـ«هاللحظة من أي آرك؟» و«وش صار بعد هاللقطة؟» و«هاللقطة من أي مسلسل؟».
+- cinemeta_movie: مشهد من فيلم بعنوانه الإنجليزي.
+- steam_game: لقطة من لعبة فيديو على Steam، لـ«هاللقطة من أي لعبة؟».
+- flag: علم دولة، بكود الدولة من حرفين مثل pt.
+- wikipedia: أي شي ثاني (سيارة، مكان، حيوان، أكلة، ملعب، شعار)، بعنوان مقالته الإنجليزية بالضبط.
 ممنوع: سؤال «مين هالشخص؟» عن شخص حقيقي، وصور لأنبياء أو صحابة، وأي صورة الإجابة مكتوبة عليها، وتكرار نفس الصورة.`;
 const QUALITY = 'picture_score من 1 إلى 5 لأسئلة الصور (و0 لغيرها). 5: ممتازة، طبيعية وواضحة، وموضوعها هو المطلوب بالضبط. 1: غريبة، تركيب فني، إنفوجرافيك، عليها كتابة أجنبية تشتت، مشوشة، معتمة، أو لشي ثاني. إذا الإجابة مكتوبة عليها عطها 1. كن صارم جدًا.';
 const MIN_SCORE = 4;
@@ -82,7 +86,7 @@ ${SCALE}
 
 ${PICTURE_RULE}
 
-في الفئات اللي تنفع لها الصور (أنمي، أفلام، مسلسلات، ألعاب، سيارات، جغرافيا، أكلات، ملاعب)، خل ثلث الأسئلة تقريبًا أسئلة صور. وفي غيرها لا تجبر صورة.`;
+في الفئات اللي تنفع لها الصور (أنمي، أفلام، مسلسلات، ألعاب، سيارات، جغرافيا، أكلات، ملاعب)، خل نص الأسئلة تقريبًا أسئلة صور، موزعة على 200 و400 و600. وفي غيرها لا تجبر صورة.`;
 
 const picture = { source: { type: 'string', enum: ['none', ...Object.keys(SOURCES)] }, query: { type: 'string' } };
 const isPicture = (q) => Boolean(q.image || (q.source && q.source !== 'none'));
@@ -166,8 +170,10 @@ export async function generate(env, category, { picturesOnly = false } = {}) {
     return true;
   });
   const used = new Set(memory.flatMap((q) => (q.image ? [(typeof q.image === 'string' ? JSON.parse(q.image) : q.image).url] : [])));
+  const titles = drafts.filter((q) => q.source === 'wikipedia').map((q) => q.query.trim());
+  const wiki = await wikipediaPictures(titles).catch(() => new Map());
   const images = [];
-  for (const q of drafts) images.push(isPicture(q) ? await findImage(q, used) : null);
+  for (const q of drafts) images.push(isPicture(q) ? await findImage(q, used, wiki) : null);
   const shown = drafts.flatMap((q, n) => (images[n] ? [{ n, url: images[n].url }] : []));
 
   // A second pass answers without seeing the answer; a third compares the two
