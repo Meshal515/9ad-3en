@@ -1,22 +1,6 @@
-// One set, one grid: 48px, 2.5px round strokes, a single solid detail per icon.
+// Interface icons on a 48px grid.
 const svg = (body) =>
   `<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
-const solid = 'fill="currentColor" stroke="none"';
-
-export const ICONS = {
-  football: svg(`<circle cx="24" cy="24" r="18"/><path fill="currentColor" d="m24 17 6.7 4.8-2.6 7.9h-8.2l-2.6-7.9z"/><path d="M24 17V9.5M30.7 21.8l7-2.6M28.1 29.7l4.5 6.2M19.9 29.7l-4.5 6.2M17.3 21.8l-7-2.6"/>`),
-  'gulf-football': svg(`<path d="M15 7h18v13a9 9 0 0 1-18 0zM15 11H8v3a7 7 0 0 0 7.5 7M33 11h7v3a7 7 0 0 1-7.5 7M24 29v7M16 41h16M19 41c0-3 2-5 5-5s5 2 5 5"/><path ${solid} d="m24 11.5 1.7 3.5 3.8.5-2.8 2.7.7 3.8-3.4-1.8-3.4 1.8.7-3.8-2.8-2.7 3.8-.5z"/>`),
-  geography: svg(`<path d="M24 42S10 30.5 10 19.5a14 14 0 0 1 28 0C38 30.5 24 42 24 42z"/><circle ${solid} cx="24" cy="19.5" r="5"/>`),
-  history: svg(`<path d="M13 6h22M13 42h22M16 6v7c0 5 8 7 8 11s-8 6-8 11v7M32 6v7c0 5-8 7-8 11s8 6 8 11v7"/><path ${solid} d="M18.5 40c0-4 3-6 5.5-7.5 2.5 1.5 5.5 3.5 5.5 7.5z"/>`),
-  islam: svg(`<path d="M9 41V27h30v14zM13 27c0-7 7-8 11-14 4 6 11 7 11 14M24 13V7"/><path ${solid} d="M19.5 41v-4.5a4.5 4.5 0 0 1 9 0V41z"/>`),
-  science: svg(`<path d="M18 6h12M20 6v12L9.5 36.5A3.7 3.7 0 0 0 12.7 42h22.6a3.7 3.7 0 0 0 3.2-5.5L28 18V6"/><path ${solid} d="M17 29h14l5 8.7a1.3 1.3 0 0 1-1.1 1.9H13.1a1.3 1.3 0 0 1-1.1-1.9z"/>`),
-  screen: svg(`<path d="M7 20h34v18a3 3 0 0 1-3 3H10a3 3 0 0 1-3-3zM7 20l-1.5-6.5L38 6l1.5 6.5zM15 11.3l4.5 5.7M25.5 8.9 30 14.6"/><path ${solid} d="M20.5 25.5v10l8.5-5z"/>`),
-  anime: svg(`<path d="M6 25c4-9 10-13 18-13s14 4 18 13M10 31c4 4 8 6 14 6s10-2 14-6M9 18l-4-3M15 13l-3-5M33 13l3-5M39 18l4-3"/><ellipse ${solid} cx="24" cy="24.5" rx="6" ry="8"/>`),
-  games: svg(`<path d="M15 14h18a10 10 0 0 1 9.7 8l1.8 8.5a5.5 5.5 0 0 1-9.7 4.5L32 31H16l-2.8 4a5.5 5.5 0 0 1-9.7-4.5L5.3 22A10 10 0 0 1 15 14zM16 19v7M12.5 22.5h7"/><circle ${solid} cx="30" cy="25" r="2.3"/><circle ${solid} cx="35" cy="20.5" r="2.3"/>`),
-  food: svg(`<path d="M6 34h36M10 34a14 14 0 0 1 28 0M9 40h30"/><circle ${solid} cx="24" cy="16" r="3"/><path d="M16.5 30a8 8 0 0 1 5-5"/>`),
-  cars: svg(`<path d="M9 34H5.5V25l4.5-2 5-9h16l7 9 4.5 2v9H39M19 34h10M10 23h28M24 14v9"/><circle fill="currentColor" cx="14" cy="34" r="4"/><circle fill="currentColor" cx="34" cy="34" r="4"/>`),
-  riddles: svg(`<path d="M8 8h32a3 3 0 0 1 3 3v22a3 3 0 0 1-3 3H26l-9 7v-7H8a3 3 0 0 1-3-3V11a3 3 0 0 1 3-3zM19 18a5 5 0 1 1 7.5 4.3c-1.6.9-2.5 1.9-2.5 3.7"/><circle ${solid} cx="24" cy="30.5" r="1.9"/>`),
-};
 export const UI = {
   pause: svg('<path stroke-width="4" d="M18 12v24M30 12v24"/>'),
   play: svg('<path fill="currentColor" d="M17 11v26l20-13z"/>'),

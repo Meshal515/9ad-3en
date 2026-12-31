@@ -1,24 +1,26 @@
 import { CATEGORIES, LEVELS, PICK } from '../public/categories.js';
+import { QUESTIONS } from './questions.js';
 
 const IDS = new Set(CATEGORIES.map((c) => c.id));
+const KNOWN = new Set(QUESTIONS.map((q) => q.id));
 const GROUP = /^[A-HJ-NP-Z2-9]{6}$/;
 const json = (data, status = 200) =>
   Response.json(data, { status, headers: { 'cache-control': 'no-store' } });
 const bad = (error) => json({ error }, 400);
+const pool = (category, level) => QUESTIONS.filter((q) => q.category === category && q.level === level);
 
-// How many questions each category still has that this group has not opened.
+async function history(group, db) {
+  const { results } = await db.prepare('SELECT question_id, played_at FROM plays WHERE group_code = ?').bind(group).all();
+  return new Map(results.map((r) => [r.question_id, r.played_at]));
+}
+
+// How many full games each category still has without a repeat.
 async function categories(url, db) {
   const group = url.searchParams.get('group') ?? '';
   if (!GROUP.test(group)) return bad('invalid group');
-  const { results } = await db
-    .prepare(
-      `SELECT q.category AS id, COUNT(*) AS total, SUM(p.question_id IS NULL) AS fresh
-       FROM questions q LEFT JOIN plays p ON p.question_id = q.id AND p.group_code = ?
-       GROUP BY q.category`,
-    )
-    .bind(group)
-    .all();
-  return json({ categories: results });
+  const seen = await history(group, db);
+  const games = (c) => Math.min(...LEVELS.map((l) => Math.floor(pool(c, l).filter((q) => !seen.has(q.id)).length / 2)));
+  return json({ categories: CATEGORIES.map(({ id }) => ({ id, games: games(id) })) });
 }
 
 // Two questions per level per category. Unopened ones come first; once a
@@ -26,31 +28,24 @@ async function categories(url, db) {
 async function newGame(body, db) {
   const { group, categories: picked } = body;
   if (!GROUP.test(group ?? '')) return bad('invalid group');
-  if (!Array.isArray(picked) || new Set(picked).size !== PICK || picked.length !== PICK || !picked.every((c) => IDS.has(c)))
+  if (!Array.isArray(picked) || picked.length !== PICK || new Set(picked).size !== PICK || !picked.every((c) => IDS.has(c)))
     return bad('invalid categories');
-
-  const stmt = db.prepare(
-    `SELECT q.id, q.category, q.level, q.question, q.answer
-     FROM questions q LEFT JOIN plays p ON p.question_id = q.id AND p.group_code = ?
-     WHERE q.category = ? AND q.level = ?
-     ORDER BY p.played_at IS NOT NULL, p.played_at, RANDOM() LIMIT 2`,
-  );
-  const rows = await db.batch(picked.flatMap((c) => LEVELS.map((l) => stmt.bind(group, c, l))));
-  const questions = rows.flatMap((r) => r.results);
-  if (questions.length !== PICK * LEVELS.length * 2) return json({ error: 'not enough questions' }, 409);
-  return json({ questions });
+  const seen = await history(group, db);
+  const draw = (c, l) =>
+    pool(c, l)
+      .map((q) => ({ q, at: seen.get(q.id) ?? 0, r: Math.random() }))
+      .sort((a, b) => a.at - b.at || a.r - b.r)
+      .slice(0, 2)
+      .map(({ q }) => q);
+  return json({ questions: picked.flatMap((c) => LEVELS.flatMap((l) => draw(c, l))) });
 }
 
 async function markSeen(body, db) {
   const { group, question } = body;
-  if (!GROUP.test(group ?? '') || typeof question !== 'string') return bad('invalid play');
+  if (!GROUP.test(group ?? '') || !KNOWN.has(question)) return bad('invalid play');
   await db
-    .prepare(
-      `INSERT INTO plays (group_code, question_id, played_at)
-       SELECT ?, id, ? FROM questions WHERE id = ?
-       ON CONFLICT DO UPDATE SET played_at = excluded.played_at`,
-    )
-    .bind(group, Date.now(), question)
+    .prepare('INSERT INTO plays (group_code, question_id, played_at) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET played_at = excluded.played_at')
+    .bind(group, question, Date.now())
     .run();
   return json({ ok: true });
 }

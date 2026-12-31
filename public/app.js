@@ -1,5 +1,6 @@
 import { CATEGORIES, LEVELS, PICK } from './categories.js';
-import { ICONS, UI, LETTERS } from './icons.js';
+import { UI, LETTERS } from './icons.js';
+import { ART } from './art.js';
 
 const app = document.getElementById('app');
 const dialog = document.getElementById('dialog');
@@ -37,20 +38,20 @@ const screens = {
   pick: () => `<div class="screen"><header class="head"><div><h1 tabindex="-1">اختاروا 6 فئات</h1><p class="turn" id="turn" aria-live="polite"></p></div>
     <button class="round" data-do="home" aria-label="رجوع للبداية">${UI.close}</button></header>
     <div id="notice"></div>
-    <div class="cats">${CATEGORIES.map((c) => `<button class="cat" data-cat="${c.id}"><span>${ICONS[c.id]}</span><div><strong>${c.name}</strong><small data-left="${c.id}">&nbsp;</small></div></button>`).join('')}</div>
+    <div class="cats">${CATEGORIES.map((c) => `<button class="cat" data-cat="${c.id}"><span class="art">${ART[c.id]}</span><small data-left="${c.id}" hidden></small><i class="stamp"></i><strong>${c.name}</strong></button>`).join('')}</div>
     <footer class="bar"><button class="btn" data-do="clear">امسح الاختيار</button><button class="btn main" data-do="start" id="start"></button></footer></div>`,
 
   board: () => {
     const g = state.game;
     return `<div class="screen"><h1 class="sr" tabindex="-1">لوحة الأسئلة، الدور على ${esc(state.names[g.turn])}</h1>
     <header class="scores">${[0, 1].map((t) => `<div class="score ${TEAM[t]} ${g.turn === t ? 'on' : ''}">${LETTERS[t]}<div><span>${esc(state.names[t])}</span><b>${scores()[t]}</b></div></div>`).join('')}</header>
-    <div class="board">${g.categories.map((id) => `<section class="col"><h2><span>${ICONS[id]}</span>${catalog[id].name}</h2>${tiles(id)}</section>`).join('')}</div>
+    <div class="board">${g.categories.map((id) => `<section class="col"><h2><span class="art">${ART[id]}</span>${catalog[id].name}</h2>${tiles(id)}</section>`).join('')}</div>
     <footer class="tools">${g.log.length ? `<button class="btn icon" data-do="undo">${UI.undo}تراجع عن آخر سؤال</button>` : ''}<button class="btn" data-do="quit">إنهاء اللعبة</button></footer></div>`;
   },
 
   question: () => {
     const { open } = state.game, q = question(open.id), t = open.team;
-    const head = `<header class="qhead"><span>${ICONS[q.category]}</span><p>${catalog[q.category].name}, ${q.level} نقطة<small>${open.revealed ? 'الإجابة' : `الجواب عند ${esc(state.names[t])}`}</small></p>`.replace(', ', '، ');
+    const head = `<header class="qhead"><span class="art">${ART[q.category]}</span><p>${catalog[q.category].name}, ${q.level} نقطة<small>${open.revealed ? 'الإجابة' : `الجواب عند ${esc(state.names[t])}`}</small></p>`.replace(', ', '، ');
     if (open.revealed)
       return `<div class="screen">${head}</header><div class="qbody open"><h1 tabindex="-1">${esc(q.question)}</h1><p class="answer" dir="auto">${esc(q.answer)}</p></div>
       <footer class="who"><p>مين جاوب صح؟</p><div class="acts">${[0, 1].map((i) => `<button class="btn team ${TEAM[i]}" data-win="${i}">${esc(state.names[i])}</button>`).join('')}<button class="btn" data-win="-1">محد</button></div></footer></div>`;
@@ -103,6 +104,7 @@ function syncPicks() {
     el.setAttribute('aria-pressed', Boolean(pick));
     el.classList.remove(...TEAM);
     if (pick) el.classList.add(TEAM[pick.team]);
+    el.querySelector('.stamp').innerHTML = pick ? LETTERS[pick.team] : '';
   }
   const left = PICK - state.picks.length, start = document.getElementById('start');
   start.disabled = left > 0;
@@ -113,8 +115,11 @@ async function loadCounts() {
   try {
     const { categories } = await api(`/api/categories?group=${state.group}`);
     for (const c of categories) {
-      const el = app.querySelector(`[data-left="${c.id}"]`), games = Math.floor(c.fresh / 6);
-      if (el) el.textContent = games === 0 ? 'لعبتوا أسئلتها' : games === 1 ? 'تكفي لعبة وحدة' : games === 2 ? 'تكفي لعبتين' : games <= 10 ? `تكفي ${games} ألعاب` : `تكفي ${games} لعبة`;
+      const el = app.querySelector(`[data-left="${c.id}"]`), n = c.games;
+      if (!el) continue;
+      el.hidden = false;
+      el.classList.toggle('out', n === 0);
+      el.textContent = n === 0 ? 'لعبتوها كلها' : n === 1 ? 'باقي لعبة' : n === 2 ? 'باقي لعبتين' : n <= 10 ? `باقي ${n} ألعاب` : `باقي ${n} لعبة`;
     }
   } catch { notice('ما قدرنا نوصل للأسئلة. تأكد من الإنترنت وحاول مرة ثانية.', 'retry'); }
 }
