@@ -14,6 +14,16 @@ const words = (s) =>
   s.normalize('NFKD').replace(/[\u064B-\u065F\u0670\u0640\u0300-\u036f\u0653-\u0655]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
     .toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim().split(' ').filter((w) => w && !STOP.has(w));
 const signature = (q) => ({ words: new Set(words(q.question)), answer: words(q.answer).join(' ') });
+const LETTERS = Object.fromEntries('الألف:ا الباء:ب التاء:ت الثاء:ث الجيم:ج الحاء:ح الخاء:خ الدال:د الذال:ذ الراء:ر الزاي:ز السين:س الشين:ش الصاد:ص الضاد:ض الطاء:ط الظاء:ظ العين:ع الغين:غ الفاء:ف القاف:ق الكاف:ك اللام:ل الميم:م النون:ن الهاء:ه الواو:و الياء:ي'.split(' ').map((p) => p.split(':')));
+// Letter categories: the answer really has to start with the letter asked for.
+export function letterFits(question, answer) {
+  const wanted = question.match(/^حرف (?:ال)?([\p{L}]+)\s*[:：]/u)?.[1];
+  if (!wanted) return false;
+  if (/^[a-z]$/i.test(wanted)) return answer.trim()[0]?.toLowerCase() === wanted.toLowerCase();
+  const letter = LETTERS[`ال${wanted}`] ?? (wanted.length === 1 ? wanted : null);
+  const first = (w) => w.replace(/[أإآ]/g, 'ا')[0];
+  return Boolean(letter) && (first(answer.trim()) === first(letter) || first(answer.trim().replace(/^ال/, '')) === first(letter));
+}
 export function similar(a, b) {
   let shared = 0;
   for (const w of a.words) if (b.words.has(w)) shared++;
@@ -195,7 +205,7 @@ ${QUALITY}`,
     const check = answers.get(n), verdict = judged.get(n);
     const image = verdict?.picture_score >= MIN_SCORE ? images[n] : null;
     const level = levelFor(knows[n]);
-    const ok = level && check?.sure && check.single_answer && verdict?.same && !verdict.flawed && (image || !isPicture(q));
+    const ok = level && (!category.startsWith('letters') || letterFits(q.question, q.answer)) && check?.sure && check.single_answer && verdict?.same && !verdict.flawed && (image || !isPicture(q));
     return {
       id: hash(`${category}:${q.question}:${isPicture(q) ? q.answer : ''}`), level: level ?? q.level, question: q.question, answer: q.answer,
       image: image && JSON.stringify(image), status: ok ? 'active' : 'rejected',
