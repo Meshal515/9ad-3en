@@ -2,6 +2,10 @@
 const svg = (body) =>
   `<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 export const UI = {
+  crown: svg('<path fill="currentColor" stroke-width="3" d="M7 36 4 14l11 8 9-14 9 14 11-8-3 22z"/>'),
+  lock: svg('<path stroke-width="3.5" d="M10 21h28v20H10zM16 21v-6a8 8 0 0 1 16 0v6"/>'),
+  share: svg('<path stroke-width="3.5" d="M24 30V6M15 14l9-9 9 9M10 24v16h28V24"/>'),
+  check: svg('<path stroke-width="4" d="m9 25 10 10 20-22"/>'),
   pen: svg('<path stroke-width="3.5" d="M30 9l9 9-21 21-11 2 2-11zM25 14l9 9"/>'),
   two: svg('<path stroke-width="3.5" d="M18 6h20a4 4 0 0 1 4 4v14a4 4 0 0 1-4 4h-2"/><path stroke-width="3.5" d="M10 16h18a4 4 0 0 1 4 4v12a4 4 0 0 1-4 4H18l-8 7v-7a4 4 0 0 1-4-4V20a4 4 0 0 1 4-4z"/>'),
   call: svg('<path stroke-width="3.5" d="M14 6l6 1 3 9-5 4c2 5 5 8 10 10l4-5 9 3 1 6c0 5-4 8-8 8C19 41 7 29 6 14c0-4 3-8 8-8z"/>'),

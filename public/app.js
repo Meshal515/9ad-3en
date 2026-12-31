@@ -1,6 +1,7 @@
 import { CATEGORIES, LEVELS, PICK, SECTIONS } from './categories.js';
 import { UI, LETTERS } from './icons.js';
 import { PHOTOS } from './photos.js';
+import { join, player, ROOM } from './online.js';
 
 const app = document.getElementById('app');
 const dialog = document.getElementById('dialog');
@@ -19,11 +20,13 @@ const newCode = () => {
   return [...crypto.getRandomValues(new Uint8Array(6))].map((n) => abc[n % 32]).join('');
 };
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) ?? {}; } catch { return {}; } };
-const state = { group: newCode(), names: [...DEFAULT_NAMES], screen: 'home', picks: [], game: null, ...load() };
+let state = { group: newCode(), names: [...DEFAULT_NAMES], screen: 'home', picks: [], game: null, ...load() };
 // A pick saved before the categories changed may no longer exist.
 state.picks = state.picks.filter((p) => catalog[p.id]);
 if (state.game?.categories.some((id) => !catalog[id])) Object.assign(state, { game: null, screen: 'home' });
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* private mode: play on without saving */ } };
+// While online, `net` holds the connection and `state` mirrors the referee's view.
+let net = null, view = null, offline = null;
+const save = () => { if (net) return; try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* private mode: play on without saving */ } };
 
 async function api(path, body) {
   const res = await fetch(path, body && { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
@@ -48,29 +51,44 @@ const half = (t, inner) => `<section class="half ${TEAM[t]}" data-half="${t}">${
 const screens = {
   home: () => `<div class="screen"><h1 class="sr" tabindex="-1">صاد عين، لعبة أسئلة لفريقين</h1><div class="halves">
     ${[0, 1].map((t) => half(t, `<label class="naming"><span>${UI.pen}اسم الفريق ${t ? 'الثاني' : 'الأول'}</span><input class="name" data-name="${t}" maxlength="18" autocomplete="off" enterkeyhint="done" placeholder="${DEFAULT_NAMES[t]}" value="${esc(state.names[t])}"></label>`)).join('')}
-    <div class="dock"><button class="btn" data-do="pick">اختاروا الفئات</button>
+    <div class="dock"><div class="acts"><button class="btn" data-do="pick">اختاروا الفئات</button><button class="btn" data-do="online">أونلاين</button></div>
     <button class="code" data-do="code">رمز الجمعة <b dir="ltr">${state.group}</b></button></div>
     <button class="round gear" data-do="settings" aria-label="الضبط">${UI.gear}</button></div></div>`,
 
+  online: () => `<div class="screen"><header class="head"><div><h1 tabindex="-1">أونلاين</h1><p class="turn">كل واحد من جهازه، والسيرفر هو الحكم.</p></div><button class="round" data-do="home" aria-label="رجوع للبداية">${UI.close}</button></header>
+    <form class="panel" data-form="room"><label>اسمك<input name="player" maxlength="16" autocomplete="nickname" required value="${esc(player.name)}"></label>
+    <label>رمز الغرفة<input name="room" dir="ltr" class="room-code" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${esc(invited)}"></label>
+    <p class="err" role="alert" id="room-error"></p>
+    <button class="btn main" name="go" value="join">ادخل الغرفة</button><p class="or">أو</p><button class="btn" name="go" value="create">سوّ غرفة جديدة</button></form></div>`,
+
+  lobby: () => `<div class="screen"><header class="head"><div><h1 tabindex="-1">غرفة <span dir="ltr" class="room-code">${net.code}</span></h1><p class="turn">أرسل الرمز للربع. أول واحد في كل فريق هو الليدر.</p></div><button class="btn icon" data-do="share">${UI.share}<span>أرسل الرابط</span></button></header>
+    <div class="teams">${[0, 1].map((t) => {
+      const mine = view.me.team === t, leads = mine && view.me.leader;
+      return `<section class="team ${TEAM[t]}">${LETTERS[t]}${leads ? `<label class="naming"><span>${UI.pen}سمّ فريقك</span><input class="name" data-team-name data-key="team-name" maxlength="18" autocomplete="off" enterkeyhint="done" value="${esc(state.names[t])}"></label>` : `<h2>${esc(state.names[t])}</h2>`}
+      <ul>${view.players.filter((p) => p.team === t).map((p) => `<li class="${p.online ? '' : 'away'}">${p.leader ? UI.crown : ''}<span>${esc(p.name)}</span>${p.me ? '<small>أنت</small>' : ''}</li>`).join('')}</ul>
+      ${mine ? '' : `<button class="btn" data-net="team" data-team="${t}">ادخل هالفريق</button>`}${view.ready[t] ? `<p class="ok">${UI.check}جاهزين</p>` : ''}</section>`;
+    }).join('')}</div><footer class="bar"><button class="btn" data-do="leave">اطلع من الغرفة</button>${readyButton('اختاروا الفئات', view.players.some((p) => p.team !== view.me.team))}</footer></div>`,
+
   pick: () => `<div class="screen"><header class="head"><div><h1 tabindex="-1">اختاروا 6 فئات</h1><p class="turn" id="turn" aria-live="polite"></p></div>
-    <button class="round" data-do="home" aria-label="رجوع للبداية">${UI.close}</button></header>
+    <button class="round" data-do="${net ? 'leave' : 'home'}" aria-label="${net ? 'اطلع من الغرفة' : 'رجوع للبداية'}">${UI.close}</button></header>
     <div id="notice"></div>
     <nav class="chips" aria-label="الأقسام">${SECTIONS.map((x) => `<a href="#s-${x.id}">${x.name}</a>`).join('')}</nav>
     <div class="sections">${SECTIONS.map((x) => `<details class="section" id="s-${x.id}" open><summary><h2>${x.name}</h2>${UI.minus}</summary><div class="cats">${x.categories.map(card).join('')}</div></details>`).join('')}</div>
-    <footer class="bar">${[0, 1].map((t) => `<div class="tray ${TEAM[t]}" data-tray="${t}"></div>`).join('')}<button class="btn main" data-do="start" id="start"></button></footer></div>`,
+    <footer class="bar">${[0, 1].map((t) => `<div class="tray ${TEAM[t]}" data-tray="${t}"></div>`).join('')}${net ? readyButton('ابدأ اللعبة', state.picks.filter((p) => p.team === view.me.team).length === 3) : '<button class="btn main" data-do="start" id="start"></button>'}</footer></div>`,
 
   board: () => {
     const g = state.game;
     return `<div class="screen"><h1 class="sr" tabindex="-1">لوحة الأسئلة، الدور على ${esc(state.names[g.turn])}</h1>
     <header class="scores">${[0, 1].map((t) => `<div class="score ${TEAM[t]} ${g.turn === t ? 'on' : ''}">${LETTERS[t]}<div><span>${esc(state.names[t])}</span><b dir="ltr">${scores()[t]}</b></div><p class="left" aria-label="وسائل المساعدة الباقية">${Object.keys(AIDS).map((a) => `<i class="${used(t, a) ? 'gone' : ''}" title="${AIDS[a].name}">${UI[a]}</i>`).join('')}</p></div>`).join('')}</header>
     <div class="board">${g.categories.map((id) => `<section class="col"><h2><span class="art">${photo(id)}</span><span class="label" dir="auto">${catalog[id].name}</span></h2><div class="grid">${tiles(id)}</div></section>`).join('')}</div>
-    <footer class="tools">${aidButton(g.turn, 'pit')}${g.log.length ? `<button class="btn icon" data-do="undo">${UI.undo}تراجع عن آخر سؤال</button>` : ''}<button class="btn" data-do="settings">الضبط</button><button class="btn" data-do="quit">إنهاء اللعبة</button></footer></div>`;
+    ${net ? `<p class="whose">${myTurn() ? 'دورك: اختر سؤال' : view.me.team === g.turn ? 'دور فريقك، والليدر يختار السؤال' : `الدور على ${esc(state.names[g.turn])}`}</p>` : ''}<footer class="tools">${!net || myTurn() ? aidButton(g.turn, 'pit') : ''}${g.log.length && !net ? `<button class="btn icon" data-do="undo">${UI.undo}تراجع عن آخر سؤال</button>` : ''}<button class="btn" data-do="settings">الضبط</button><button class="btn" data-do="${net ? 'leave' : 'quit'}">${net ? 'اطلع من الغرفة' : 'إنهاء اللعبة'}</button></footer></div>`;
   },
 
   question: () => {
     const { open } = state.game, q = question(open.id), t = open.team;
     const figure = q.image ? `<figure class="shot"><img src="${esc(q.image.url)}" alt="صورة السؤال"></figure>` : '';
     const head = `<header class="qhead"><span class="art">${photo(q.category)}</span><p><span dir="auto">${catalog[q.category].name}</span><small>${open.revealed ? 'الإجابة' : `الجواب عند ${esc(state.names[t])}`}</small></p><b class="worth l${q.level}">${q.level}</b>`;
+    if (net) return onlineQuestion(q, open, t, figure, head);
     if (open.revealed)
       return `<div class="screen">${head}</header><div class="qbody open ${figure && 'with-shot'}">${figure}<div class="text"><h1 tabindex="-1">${esc(q.question)}</h1><p class="answer" dir="auto">${esc(q.answer)}</p></div></div>
       <footer class="who"><p>مين جاوب صح؟</p><div class="acts">${[0, 1].map((i) => `<button class="btn team ${TEAM[i]}" data-win="${i}">${esc(state.names[i])}</button>`).join('')}<button class="btn" data-win="-1">محد</button></div></footer></div>`;
@@ -84,10 +102,31 @@ const screens = {
     const s = scores(), tie = s[0] === s[1];
     return `<div class="screen"><h1 class="sr" tabindex="-1">${tie ? 'تعادل' : `الفائز ${esc(state.names[s[0] > s[1] ? 0 : 1])}`}</h1><div class="halves">
     ${[0, 1].map((t) => half(t, `<p class="result">${esc(state.names[t])}<b>${s[t]}</b>${tie ? 'تعادل' : s[t] > s[1 - t] ? 'مبروك الفوز' : 'حظ أوفر'}</p>`)).join('')}
-    <div class="dock"><button class="btn" data-do="again">لعبة جديدة</button></div></div></div>`;
+    <div class="dock">${net && !view.me.leader ? '<p class="code">الليدر يبدأ لعبة جديدة</p>' : '<button class="btn" data-do="again">لعبة جديدة</button>'}</div></div></div>`;
   },
 };
 
+const myTurn = () => view?.me.leader && state.game?.turn === view.me.team && !state.game.open;
+const readyButton = (label, can) => {
+  if (!view.me.leader) return `<p class="whose">الليدر يضغط «${label}»</p>`;
+  const mine = view.ready[view.me.team];
+  return `<button class="btn main" data-net="ready" ${can ? '' : 'disabled'}>${mine ? 'بانتظار الفريق الثاني' : label}</button>`;
+};
+// Same layout as offline, except that each leader locks an answer and both agree on the result.
+function onlineQuestion(q, open, t, figure, head) {
+  const { team, leader } = view.me, mine = team === t, live = state.game.live;
+  const locked = [0, 1].map((i) => (open.answers[i] ? `<li class="${TEAM[i]}">${UI.lock}<b>${esc(state.names[i])}</b><span>${open.revealed || i === team ? esc(open.answers[i].join('، ') || 'ما جاوبوا') : 'ثبتوا جوابهم'}</span></li>` : open.revealed ? `<li class="${TEAM[i]}">${UI.lock}<b>${esc(state.names[i])}</b><span>ما جاوبوا</span></li>` : '')).join('');
+  if (open.revealed) {
+    const votes = open.votes, clash = votes[0] !== null && votes[1] !== null;
+    const option = (win, cls, label) => `<button class="btn ${cls}" data-net="vote" data-win-net="${win}" aria-pressed="${votes[team] === win}" ${leader ? '' : 'disabled'}>${label}${open.hint === win ? ' <small>اقتراح الحكم</small>' : ''}</button>`;
+    return `<div class="screen">${head}</header><div class="qbody open ${figure && 'with-shot'}">${figure}<div class="text"><h1 tabindex="-1">${esc(q.question)}</h1><p class="answer" dir="auto">${esc(q.answer)}</p><ul class="locked">${locked}</ul></div></div>
+      <footer class="who"><p role="status">${clash ? 'الليدرين ما اتفقوا. اختاروا نفس النتيجة.' : leader ? (votes[team] !== null ? 'بانتظار ليدر الفريق الثاني' : 'مين جاوب صح؟ لازم يتفق الليدرين') : 'الليدرين يحددون مين جاوب صح'}</p><div class="acts">${option(0, 'team saad', esc(state.names[0]))}${option(1, 'team ain', esc(state.names[1]))}${option(-1, '', 'محد')}</div></footer></div>`;
+  }
+  const two = live.some((a) => a[0] === team && a[1] === 'two');
+  return `<div class="screen ${TEAM[t]}"><div class="meter"><i id="meter"></i></div>${head}<div class="clock" id="clock" role="timer" aria-label="الثواني المتبقية"></div></header>
+    <div class="qbody ${figure && 'with-shot'}">${figure}<div class="text"><h1 tabindex="-1">${esc(q.question)}</h1>${locked && `<ul class="locked">${locked}</ul>`}${mine && leader ? `<div class="aids">${live.some((a) => a[1] === 'pit') ? `<span class="aid note">${UI.pit}<span>الحفرة مفعّلة</span></span>` : ''}${aidButton(t, 'two')}${aidButton(t, 'call')}</div>` : ''}</div></div>
+    <footer class="who">${mine && leader ? `<form class="reply" data-form="answer"><input name="text" data-key="answer" maxlength="60" autocomplete="off" enterkeyhint="send" aria-label="جواب فريقك" placeholder="اكتب جواب فريقك">${two ? '<input name="second" data-key="second" maxlength="60" autocomplete="off" aria-label="الجواب الثاني" placeholder="الجواب الثاني">' : ''}<button class="btn main">ثبّت الجواب</button></form>` : `<p>${mine ? 'اتفقوا، والليدر يكتب الجواب' : `${esc(state.names[t])} يفكرون`}</p>`}</footer></div>`;
+}
 const photo = (id) => `<img src="${esc(PHOTOS[id].url)}" alt="" loading="lazy" decoding="async" style="object-position:${PHOTOS[id].focus ?? '50% 50%'}">`;
 const card = (c) => `<button class="cat" data-cat="${c.id}"><span class="art">${photo(c.id)}</span><small data-left="${c.id}" hidden></small><i class="stamp"></i><strong dir="auto">${c.name}</strong></button>`;
 const question = (id) => state.game.questions.find((q) => q.id === id);
@@ -112,6 +151,7 @@ function render(moveFocus = true) {
   app.innerHTML = screens[state.screen]();
   if (moveFocus) { app.querySelector('h1')?.focus({ preventScroll: true }); scrollTo(0, 0); }
   if (state.screen === 'pick') { syncPicks(); loadCounts(); }
+  if (net && !linked) app.insertAdjacentHTML('beforeend', '<p class="offline" role="status">انقطع الاتصال، نحاول نرجعك للغرفة</p>');
   if (state.screen === 'result') {
     const s = scores();
     if (s[0] !== s[1]) requestAnimationFrame(() => requestAnimationFrame(() => {
@@ -138,14 +178,20 @@ function syncPicks() {
     app.querySelector(`[data-tray="${t}"]`).innerHTML = `<b>${esc(state.names[t])}</b>${[0, 1, 2].map((i) =>
       mine[i] ? `<button class="slot art" data-cat="${mine[i].id}" aria-label="شيل ${catalog[mine[i].id].name}">${photo(mine[i].id)}</button>` : '<span class="slot"></span>').join('')}`;
   }
+  if (net) {
+    const mine = state.picks.filter((p) => p.team === view.me.team).length;
+    document.getElementById('turn').textContent = mine < 3 ? `باقي على فريقك ${3 - mine} من 3` : 'فئات فريقك كاملة';
+    return;
+  }
   const left = PICK - state.picks.length, start = document.getElementById('start');
   start.disabled = left > 0;
   start.textContent = left === 0 ? 'ابدأ اللعبة' : left === 1 ? 'باقي فئة وحدة' : left === 2 ? 'باقي فئتين' : `باقي ${left} فئات`;
   document.getElementById('turn').textContent = left ? `الاختيار على ${state.names[nextPicker()]}` : 'جاهزين';
 }
+let counts = null; // kept while online, where the page redraws on every move
 async function loadCounts() {
   try {
-    const { categories } = await api(`/api/categories?group=${state.group}`);
+    const { categories } = (net && counts) || (counts = await api(`/api/categories?group=${state.group}`));
     for (const c of categories) {
       const el = app.querySelector(`[data-left="${c.id}"]`), n = c.games;
       if (!el) continue;
@@ -202,7 +248,7 @@ function tick() {
   document.getElementById('clock').textContent = seconds;
   document.getElementById('meter').style.transform = `scaleX(${open.left / (open.span ?? TIMES[open.phase] * 1000)})`;
   if (seconds !== before) save();
-  if (open.left === 0) { if (open.phase === 0) pass(); return; }
+  if (open.left === 0) { if (open.phase === 0 && !net) pass(); return; }
   if (!open.paused) frame = requestAnimationFrame(tick);
 }
 function award(win) {
@@ -216,6 +262,7 @@ function award(win) {
 
 // Pressing a help again before it matters takes it back; a call has already started its minute.
 function useAid(aid) {
+  if (net) return net.send('aid', { aid });
   const g = state.game, t = AIDS[aid].when === 'board' ? g.turn : g.open.team;
   g.live ??= [];
   const i = g.live.findIndex((a) => a[0] === t && a[1] === aid);
@@ -256,9 +303,70 @@ function showSettings() {
   <button class="btn main wide" data-do="dismiss">تم</button>`);
 }
 
+/* ---------- online ---------- */
+let invited = (new URLSearchParams(location.search).get('room') ?? '').toUpperCase();
+let linked = true;
+const SCREENS = { lobby: 'lobby', pick: 'pick', play: 'board', result: 'result' };
+function enter(code) {
+  offline = state;
+  counts = null;
+  linked = true;
+  net = join({
+    code, create: !code, group: state.group,
+    onStatus({ error, connected }) {
+      if (error) {
+        leaveRoom('online');
+        document.getElementById('room-error').textContent = error;
+      } else if (connected !== linked) {
+        linked = connected;
+        if (view) render(false);
+      }
+    },
+    onView(next) {
+      const before = state.screen, asked = state.game?.open?.id, shown = state.game?.open?.revealed;
+      view = next;
+      state = { group: next.group, names: next.names, picks: next.picks, game: next.game, screen: next.game?.open ? 'question' : SCREENS[next.phase] };
+      if (state.game?.open) setClock();
+      const moved = before !== state.screen || asked !== state.game?.open?.id || shown !== state.game?.open?.revealed;
+      redraw(moved);
+    },
+  });
+  history.replaceState(null, '', `?room=${net.code}`);
+}
+// A move by someone else must not wipe what this player is typing, or jump the page.
+function redraw(moved) {
+  const el = document.activeElement, key = el?.dataset?.key, typed = Object.fromEntries([...app.querySelectorAll('[data-key]')].map((i) => [i.dataset.key, i.value]));
+  const at = key && [el.selectionStart, el.selectionEnd], y = scrollY;
+  render(moved);
+  if (moved) return;
+  for (const i of app.querySelectorAll('[data-key]')) if (typed[i.dataset.key] !== undefined && (i.dataset.key !== 'team-name' || key === 'team-name')) i.value = typed[i.dataset.key];
+  const again = key && app.querySelector(`[data-key="${key}"]`);
+  if (again) { again.focus({ preventScroll: true }); again.setSelectionRange(...at); }
+  scrollTo(0, y);
+}
+function leaveRoom(screen = 'home') {
+  net?.leave();
+  net = view = null;
+  if (offline) state = offline;
+  offline = counts = null;
+  invited = '';
+  history.replaceState(null, '', location.pathname);
+  go(screen);
+}
+async function shareRoom(button) {
+  const url = `${location.origin}/?room=${net.code}`;
+  try {
+    if (navigator.share) await navigator.share({ title: 'صاد عين', text: `ادخلوا غرفتنا، الرمز ${net.code}`, url });
+    else { await navigator.clipboard.writeText(url); button.querySelector('span').textContent = 'انتسخ الرابط'; }
+  } catch { /* closed the share sheet */ }
+}
+
 /* ---------- actions ---------- */
 const actions = {
   home: () => go('home'),
+  online: () => go('online'),
+  leave: () => leaveRoom(),
+  share: shareRoom,
   pick: () => go('pick'),
   retry: () => { document.getElementById('notice').innerHTML = ''; loadCounts(); },
   'start-again': () => { document.getElementById('notice').innerHTML = ''; start(document.getElementById('start')); },
@@ -268,7 +376,7 @@ const actions = {
   dismiss: () => dialog.close(),
   quit: askQuit,
   finish: () => { dialog.close(); go('result'); },
-  again: () => { state.game = null; go('pick'); },
+  again: () => { if (net) return net.send('again'); state.game = null; go('pick'); },
   undo: () => { state.game.turn = state.game.log.pop().turn; state.game.live = []; render(); },
   pass,
   pause: () => {
@@ -289,8 +397,10 @@ document.addEventListener('click', (e) => {
     window.look.set({ [kind]: value });
     for (const b of dialog.querySelectorAll(`[data-look=${kind}]`)) b.setAttribute('aria-pressed', b === el);
   } else if (action) actions[action](el);
-  else if (q) openQuestion(q);
+  else if (el.dataset.net) net.send(el.dataset.net, { team: Number(el.dataset.team), win: Number(el.dataset.winNet) });
+  else if (q) { if (!net) openQuestion(q); else if (myTurn()) net.send('open', { id: q }); }
   else if (win) award(Number(win));
+  else if (cat && net) net.send('pick', { id: cat });
   else if (cat) {
     const i = state.picks.findIndex((p) => p.id === cat);
     if (i >= 0) state.picks.splice(i, 1);
@@ -300,7 +410,18 @@ document.addEventListener('click', (e) => {
   }
 });
 app.addEventListener('focusin', (e) => { if (e.target.dataset.name !== undefined) e.target.select(); });
-app.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.dataset.name !== undefined) e.target.blur(); });
+app.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.target.dataset.name !== undefined || e.target.dataset.teamName !== undefined)) e.target.blur(); });
+app.addEventListener('change', (e) => { if (e.target.dataset.teamName !== undefined) net.send('name', { name: e.target.value }); });
+app.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const data = new FormData(e.target, e.submitter);
+  if (e.target.dataset.form === 'answer') return net.send('answer', { text: data.get('text'), second: data.get('second') });
+  player.name = data.get('player').trim();
+  const code = data.get('room').trim().toUpperCase();
+  if (data.get('go') === 'create') enter();
+  else if (ROOM.test(code)) enter(code);
+  else document.getElementById('room-error').textContent = 'الرمز 5 خانات، حروف إنجليزية وأرقام.';
+});
 app.addEventListener('input', (e) => {
   const t = e.target.dataset.name;
   if (t === undefined) return;
@@ -329,4 +450,6 @@ app.addEventListener('error', ({ target: img }) => {
 app.addEventListener('load', ({ target }) => { if (target.tagName === 'IMG') target.parentElement.classList.remove('missing'); }, true);
 
 if (state.game?.open) setClock();
-render();
+if (ROOM.test(invited)) state.screen = 'online';
+if (ROOM.test(invited) && player.name) enter(invited);
+else render();

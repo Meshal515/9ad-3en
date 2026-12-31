@@ -223,3 +223,37 @@ dialog h2 { margin-bottom: 18px; }
   .tools > * { flex: none; }
 }
 .cat[disabled] { opacity: .45; cursor: default; transform: none; }
+/* Online */
+.dock .acts { flex-wrap: nowrap; }
+.panel { width: min(100% - 2 * var(--edge), 460px); margin: 0 auto; padding: 28px; display: grid; gap: 14px; border-radius: 24px; background: var(--card); }
+.panel label { display: grid; gap: 8px; font-weight: 600; }
+.panel input, .reply input { width: 100%; min-height: 54px; padding: 10px 16px; border: 1.5px solid var(--muted); border-radius: 14px; background: var(--ground); font-size: 20px; }
+.room-code { letter-spacing: .14em; text-transform: uppercase; font-weight: 700; }
+.panel .room-code { text-align: center; }
+.panel .err { color: var(--danger); min-height: 1.5em; }
+.or { text-align: center; color: var(--muted); }
+.teams { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap); padding: 0 var(--edge) 24px; }
+.team { display: flex; flex-direction: column; align-items: center; gap: 18px; padding: clamp(18px, 3vh, 36px) 18px; border-radius: 28px; background: var(--team); color: var(--on); min-width: 0; }
+.team.saad { --team: var(--wide-saad); --on: var(--on-wide-saad); } .team.ain { --team: var(--wide-ain); --on: var(--on-wide-ain); }
+.team > .glyph { height: clamp(56px, 13vh, 130px); width: auto; }
+.team h2 { font-size: clamp(20px, 2vw, 32px); overflow-wrap: anywhere; text-align: center; }
+.team ul { flex: 1; list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; align-content: flex-start; }
+.team li { display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px; border-radius: 99px; background: rgb(0 0 0 / .16); font-weight: 600; max-width: 100%; overflow-wrap: anywhere; }
+.team li svg { flex: none; width: 18px; height: 18px; } .team li small { font-weight: 400; } .away { opacity: .5; }
+.team .btn { color: var(--ink); }
+.ok { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; } .ok svg { width: 22px; height: 22px; }
+.whose { text-align: center; font-weight: 600; padding: 4px var(--edge) 12px; font-size: clamp(15px, 1.3vw, 21px); }
+.bar .whose { padding: 0; }
+.reply { display: flex; gap: 10px; width: min(100%, 860px); margin: 0 auto; } .reply .btn { flex: none; max-width: none; padding-inline: 24px; }
+.locked { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.with-shot .locked { justify-content: inherit; }
+.locked li { display: inline-flex; align-items: center; gap: 8px; padding: 8px 16px; border-radius: 14px; background: var(--team); color: var(--on); font-size: clamp(14px, 1.2vw, 20px); overflow-wrap: anywhere; }
+.locked svg { flex: none; width: 18px; height: 18px; }
+.who .btn small { display: block; font-weight: 400; font-size: 13px; }
+.who .btn[aria-pressed=true] { box-shadow: 0 0 0 4px var(--card), 0 0 0 8px var(--ink); }
+.who .btn.team[disabled] { background: var(--team); color: var(--on); opacity: .75; }
+.offline { position: fixed; inset-inline: 0; top: 0; z-index: 5; padding: 12px; text-align: center; background: var(--solid); color: var(--on-solid); font-weight: 600; }
+@media (max-width: 640px) { .reply { flex-wrap: wrap; } .reply input { flex: 1 1 100%; } .reply .btn { flex: 1; } .team { padding: 18px 10px; } .dock .btn { padding-inline: 24px; } }
+.team > .glyph { max-width: 80%; }
+@media (max-width: 900px) and (orientation: portrait) { .bar .whose { flex: 1 1 100%; } }
+@media (max-width: 640px) { .head .btn { flex: none; padding-inline: 16px; font-size: 15px; } .team .btn { width: 100%; padding-inline: 8px; } }
