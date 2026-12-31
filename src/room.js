@@ -259,7 +259,7 @@ export class Room extends DurableObject {
       leader: s.players.find((p) => p.id === leader).name,
       phase: s.phase, stage: s.stage, names: s.names, group: s.group,
       wait: s.phase === 'pick' && s.until ? Math.max(0, s.until - Date.now()) : null,
-      players: s.players.map((p) => ({ name: p.name, team: p.team, me: p.id === id, leader: p.id === leader, online: this.online(p.id), away: p.away })),
+      players: s.players.map((p, i) => ({ key: i, name: p.name, team: p.team, me: p.id === id, leader: p.id === leader, online: this.online(p.id), away: p.away })),
       picks: s.slots.filter((x) => x.done).map((x) => ({ id: x.done, team: x.team })),
       choosing: s.phase === 'pick' ? s.slots.filter((x) => !x.done).map((x) => ({ team: x.team, me: x.id === id, name: s.players.find((p) => p.id === x.id).name })) : [],
       game: g && {

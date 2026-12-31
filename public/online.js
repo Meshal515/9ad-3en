@@ -13,7 +13,7 @@ const myId = () => {
 };
 
 export function join({ code = random(5), create = false, group, onView, onStatus }) {
-  let ws, tries = 0, left = false;
+  let ws, tries = 0, left = false, timer = 0;
   const connect = () => {
     const query = new URLSearchParams({ id: myId(), name: player.name, ...(create ? { create: '1', group } : {}) });
     ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/rooms/${code}?${query}`);
@@ -27,13 +27,16 @@ export function join({ code = random(5), create = false, group, onView, onStatus
     ws.onclose = () => {
       if (left) return;
       onStatus({ connected: false });
-      setTimeout(connect, Math.min(8000, 700 * 2 ** tries++));
+      clearTimeout(timer);
+      timer = setTimeout(connect, Math.min(8000, 700 * 2 ** tries++));
     };
   };
   connect();
   return {
     code,
     send: (type, data) => { if (ws.readyState === 1) ws.send(JSON.stringify({ type, ...data })); },
-    leave: () => { left = true; ws.close(); },
+    leave: () => { left = true; clearTimeout(timer); ws.close(); },
+    // Coming back to the tab reconnects at once instead of waiting for the next try.
+    wake: () => { if (!left && ws.readyState > 1) { clearTimeout(timer); tries = 0; connect(); } },
   };
 }

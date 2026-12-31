@@ -53,7 +53,7 @@ const notes = () => (state.game.live ?? []).filter((a) => AIDS[a[1]].when === 'b
 const half = (t, inner) => `<section class="half ${TEAM[t]}" data-half="${t}">${glyph(t)}${inner}</section>`;
 
 const screens = {
-  home: () => `<div class="screen"><h1 class="sr" tabindex="-1">صاد عين، لعبة أسئلة لفريقين</h1><div class="halves">
+  home: () => `<div class="screen"><div class="halves"><h1 class="wordmark" tabindex="-1">صعصعة<span class="sr">، لعبة أسئلة لفريقين</span></h1>
     ${[0, 1].map((t) => half(t, `<label class="naming"><span>${UI.pen}اسم الفريق ${t ? 'الثاني' : 'الأول'}</span><input class="name" data-name="${t}" maxlength="18" autocomplete="off" enterkeyhint="done" placeholder="${DEFAULT_NAMES[t]}" value="${esc(state.names[t])}"></label>`)).join('')}
     <div class="dock"><div class="acts"><button class="btn" data-do="pick">اختاروا الفئات</button><button class="btn" data-do="online">أونلاين</button></div>
     <button class="code" data-do="code">رمز الجمعة <b dir="ltr">${state.group}</b></button></div>
@@ -68,12 +68,12 @@ const screens = {
   lobby: () => `<div class="screen"><header class="head"><div><h1 tabindex="-1">غرفة <span dir="ltr" class="room-code">${net.code}</span></h1><p class="turn">أرسل الرابط للربع. اللي سوّى الغرفة هو الليدر، ومافي حد لعدد اللاعبين.</p></div><button class="btn icon" data-do="share">${UI.share}<span>أرسل الرابط</span></button></header>
     <div class="teams">${[0, 1].map((t) => {
       const mine = view.me.team === t, leads = view.me.leader;
-      return `<section class="team ${TEAM[t]}">${LETTERS[t]}${leads ? `<label class="naming"><span>${UI.pen}اسم الفريق</span><input class="name" data-team-name="${t}" data-key="team-${t}" maxlength="18" autocomplete="off" enterkeyhint="done" value="${esc(state.names[t])}"></label>` : `<h2>${esc(state.names[t])}</h2>`}
+      return `<section class="side ${TEAM[t]}">${LETTERS[t]}${leads ? `<label class="naming"><span>${UI.pen}اسم الفريق</span><input class="name" data-team-name="${t}" data-key="team-${t}" maxlength="18" autocomplete="off" enterkeyhint="done" value="${esc(state.names[t])}"></label>` : `<h2>${esc(state.names[t])}</h2>`}
       <p>${view.players.filter((p) => p.team === t && p.online).length} متصلين</p><ul>${view.players.filter((p) => p.team === t).map((p) => `<li class="${p.online && !p.away ? '' : 'away'}">${p.leader ? UI.crown : ''}<span>${esc(p.name)}</span>${p.me ? '<small>أنت</small>' : p.online ? (p.away ? '<small>بعيد</small>' : '') : '<small>طلع</small>'}</li>`).join('')}</ul>
       ${mine ? '' : `<button class="btn" data-net="team" data-team="${t}">ادخل هالفريق</button>`}</section>`;
     }).join('')}</div><footer class="bar"><button class="btn" data-do="leave">اطلع من الغرفة</button>${view.me.leader ? `<button class="btn main" data-net="start" ${[0, 1].every((t) => view.players.some((p) => p.team === t)) ? '' : 'disabled'}>ابدأ</button>` : `<p class="whose">${esc(view.leader)} يبدأ اللعبة</p>`}</footer></div>`,
 
-  pick: () => `<div class="screen"><header class="head"><div><h1 tabindex="-1">اختاروا 6 فئات</h1><p class="turn" id="turn" aria-live="polite"></p></div>
+  pick: () => `<div class="screen"><header class="head"><div><h1 tabindex="-1">اختاروا 6 فئات</h1><p class="turn" id="turn" aria-live="polite"></p>${badge()}</div>
     <button class="round" data-do="${net ? 'leave' : 'home'}" aria-label="${net ? 'اطلع من الغرفة' : 'رجوع للبداية'}">${UI.close}</button></header>
     <div id="notice"></div>
     <nav class="chips" aria-label="الأقسام">${SECTIONS.map((x) => `<a href="#s-${x.id}">${x.name}</a>`).join('')}</nav>
@@ -85,7 +85,7 @@ const screens = {
     return `<div class="screen"><h1 class="sr" tabindex="-1">لوحة الأسئلة، الدور على ${esc(state.names[g.turn])}</h1>
     <header class="scores">${[0, 1].map((t) => `<div class="score ${TEAM[t]} ${g.turn === t ? 'on' : ''}">${LETTERS[t]}<div><span>${esc(state.names[t])}</span><b dir="ltr">${scores()[t]}</b></div><p class="left" aria-label="وسائل المساعدة الباقية">${Object.keys(AIDS).map((a) => `<i class="${used(t, a) ? 'gone' : ''}" title="${AIDS[a].name}">${UI[a]}</i>`).join('')}</p></div>`).join('')}</header>
     <div class="board">${g.categories.map((id) => `<section class="col"><h2><span class="art">${photo(id)}</span><span class="label" dir="auto">${catalog[id].name}</span></h2><div class="grid">${tiles(id)}</div></section>`).join('')}</div>
-    ${led()}<footer class="tools">${mayHelp(g.turn) ? aidButton(g.turn, 'pit') + aidButton(g.turn, 'block') : ''}${g.log.length && runs() ? `<button class="btn icon" data-do="undo">${UI.undo}تراجع عن آخر سؤال</button>` : ''}<button class="btn" data-do="settings">الضبط</button>${runs() ? '<button class="btn" data-do="quit">إنهاء اللعبة</button>' : ''}${net ? '<button class="btn" data-do="leave">اطلع من الغرفة</button>' : ''}</footer></div>`;
+    ${net ? `<div class="strip">${badge()}${led()}</div>` : ''}<footer class="tools">${mayHelp(g.turn) ? aidButton(g.turn, 'pit') + aidButton(g.turn, 'block') : ''}${g.log.length && runs() ? `<button class="btn icon" data-do="undo">${UI.undo}تراجع عن آخر سؤال</button>` : ''}<button class="btn" data-do="settings">الضبط</button>${runs() ? '<button class="btn" data-do="quit">إنهاء اللعبة</button>' : ''}${net ? '<button class="btn" data-do="leave">اطلع من الغرفة</button>' : ''}</footer></div>`;
   },
 
   question: () => {
@@ -112,6 +112,7 @@ const screens = {
 // Offline, whoever holds the device runs the game. Online, the room's leader does.
 const runs = () => !net || view.me.leader;
 const mayHelp = (team) => runs() || view.me.team === team;
+const badge = () => (net ? `<p class="badge ${TEAM[view.me.team]}">أنت مع ${esc(state.names[view.me.team])}</p>` : '');
 const led = (does = 'يدير اللعبة') => (runs() ? '' : `<p class="whose">${UI.crown}${esc(view.leader)} ${does}</p>`);
 // Seconds left for whoever has to move next.
 const countdown = () => (view.wait === null ? '' : `<b class="count" data-count>${Math.ceil(view.wait / 1000)}</b>`);
@@ -148,6 +149,7 @@ function render(moveFocus = true) {
   save();
   app.innerHTML = screens[state.screen]();
   if (moveFocus) { app.querySelector('h1')?.focus({ preventScroll: true }); scrollTo(0, 0); }
+  stayAwake();
   if (state.screen === 'pick') { syncPicks(); loadCounts(); }
   if (net && view?.me.away) app.insertAdjacentHTML('beforeend', '<button class="offline" data-net="back">كنت بعيد واستلم غيرك. اضغط هنا إذا رجعت</button>');
   if (net && !linked) app.insertAdjacentHTML('beforeend', '<p class="offline" role="status">انقطع الاتصال، نحاول نرجعك للغرفة</p>');
@@ -287,6 +289,38 @@ const askCode = () => ask(`<form data-form="code"><h2>رمز الجمعة</h2><p
 const askQuit = () => ask(`<h2>تنهون اللعبة؟</h2><p>بتطلع النتيجة الحالية، وما تقدرون ترجعون لهاللوحة.</p>
   <div class="acts"><button class="btn main" data-do="finish">إنهاء اللعبة</button><button class="btn" data-do="dismiss">كملوا اللعب</button></div>`);
 
+// Phones and tablets can hold one orientation; that needs full screen, and iPhones do not offer it.
+const canTurn = matchMedia('(pointer: coarse)').matches && Boolean(screen.orientation?.lock && document.documentElement.requestFullscreen);
+async function turnScreen(value) {
+  try {
+    if (value === 'auto') {
+      screen.orientation.unlock();
+      if (document.fullscreenElement) await document.exitFullscreen();
+    } else {
+      if (!document.fullscreenElement) await document.documentElement.requestFullscreen();
+      await screen.orientation.lock(value);
+    }
+  } catch {
+    window.look.set({ turn: 'auto' });
+    toast('جهازك ما يسمح بتثبيت الشاشة. لف الجوال وتتعدل اللعبة بروحها.');
+  }
+}
+// The screen should not go to sleep in the middle of a game.
+let awake = null;
+async function stayAwake() {
+  const wanted = Boolean(net || state.game) && document.visibilityState === 'visible';
+  if (!wanted) { awake?.release().catch(() => {}); awake = null; return; }
+  if (awake && !awake.released) return;
+  try { awake = await navigator.wakeLock?.request('screen'); } catch { /* low battery, or not allowed */ }
+}
+document.addEventListener('visibilitychange', stayAwake);
+function toast(text) {
+  const box = document.getElementById('toasts'), el = document.createElement('p');
+  el.textContent = text;
+  box.append(el);
+  while (box.children.length > 3) box.firstChild.remove();
+  setTimeout(() => el.remove(), 3500);
+}
 const PALETTES = [['classic', 'كلاسيك'], ['oasis', 'واحة'], ['sunset', 'غروب'], ['sea', 'بحر'], ['coffee', 'قهوة']];
 const right = (name, p) => `<li><a href="${esc(p.page)}" target="_blank" rel="noopener">${esc(name)}</a><span dir="ltr">${esc(p.credit)}</span></li>`;
 function showSettings() {
@@ -295,6 +329,7 @@ function showSettings() {
   const pick = (kind, value, label) => `<button data-look="${kind}" data-value="${value}" aria-pressed="${look[kind] === value}">${label}</button>`;
   ask(`<h2>الضبط</h2>
   <h3>المظهر</h3><div class="choices">${pick('mode', 'auto', 'تلقائي')}${pick('mode', 'light', 'فاتح')}${pick('mode', 'dark', 'داكن')}</div>
+  ${canTurn ? `<h3>الشاشة</h3><div class="choices">${pick('turn', 'auto', 'تلقائي')}${pick('turn', 'portrait', 'طولي')}${pick('turn', 'landscape', 'عرضي')}</div>` : ''}
   <h3>الألوان</h3><div class="palettes">${PALETTES.map(([id, name]) => pick('palette', id, `<i data-swatch="${id}"></i>${name}`)).join('')}</div>
   <div class="setting"><span>رمز الجمعة <b dir="ltr">${state.group}</b></span>${state.screen === 'home' ? '<button class="btn" data-do="code">غيّر الرمز</button>' : ''}</div>
   <details class="rights"><summary>الحقوق${UI.minus}</summary><p>الصور ملك لأصحابها، وجهازك يحمّلها من مصدرها مباشرة. اضغط الاسم عشان تشوف المصدر والرخصة.</p>
@@ -309,6 +344,7 @@ let linked = true;
 const SCREENS = { lobby: 'lobby', pick: 'pick', play: 'board', result: 'result' };
 function enter(code) {
   offline = state;
+  app.innerHTML = '<div class="screen joining"><p role="status">ندخلك الغرفة</p></div>';
   counts = null;
   linked = true;
   net = join({
@@ -324,6 +360,7 @@ function enter(code) {
     },
     onView(next) {
       const before = state.screen, asked = state.game?.open?.id, shown = state.game?.open?.revealed;
+      announce(view, next);
       view = next;
       if (view.wait !== null) waitEnds = performance.now() + view.wait;
       state = { group: next.group, names: next.names, picks: next.picks, game: next.game, screen: next.game?.open ? 'question' : SCREENS[next.phase] };
@@ -333,6 +370,21 @@ function enter(code) {
     },
   });
   history.replaceState(null, '', `?room=${net.code}`);
+}
+// Small notices about what changed in the room, so nobody has to ask.
+function announce(old, now) {
+  if (!old) return;
+  const was = new Map(old.players.map((p) => [p.key, p]));
+  for (const p of now.players) {
+    if (p.me) continue;
+    if (!was.has(p.key)) toast(`${p.name} دخل الغرفة`);
+    else if (was.get(p.key).online !== p.online) toast(p.online ? `${p.name} رجع` : `${p.name} طلع`);
+  }
+  if (old.leader !== now.leader) toast(now.me.leader ? 'صرت الليدر، وأنت تدير اللعبة' : `${now.leader} صار الليدر`);
+  const before = old.game?.live?.length ?? 0, live = now.game?.live ?? [];
+  if (live.length > before) toast(`${now.names[live.at(-1)[0]]} استخدموا «${AIDS[live.at(-1)[1]].name}»`);
+  const mine = (v) => v.choosing.some((c) => c.me);
+  if (mine(now) && !mine(old)) { toast('دورك: اختر فئة لفريقك'); navigator.vibrate?.(180); }
 }
 // A move by someone else must not wipe what this player is typing, or jump the page.
 function redraw(moved) {
@@ -357,7 +409,7 @@ function leaveRoom(screen = 'home') {
 async function shareRoom(button) {
   const url = `${location.origin}/?room=${net.code}`;
   try {
-    if (navigator.share) await navigator.share({ title: 'صاد عين', text: `ادخلوا غرفتنا، الرمز ${net.code}`, url });
+    if (navigator.share) await navigator.share({ title: 'صعصعة', text: `ادخلوا غرفتنا، الرمز ${net.code}`, url });
     else { await navigator.clipboard.writeText(url); button.querySelector('span').textContent = 'انتسخ الرابط'; }
   } catch { /* closed the share sheet */ }
 }
@@ -396,6 +448,7 @@ document.addEventListener('click', (e) => {
   if (aid) return useAid(aid);
   if (kind) {
     window.look.set({ [kind]: value });
+    if (kind === 'turn') turnScreen(value);
     for (const b of dialog.querySelectorAll(`[data-look=${kind}]`)) b.setAttribute('aria-pressed', b === el);
   } else if (action && net && REMOTE.has(action)) { dialog.close(); net.send(action); } else if (action) actions[action](el);
   else if (el.dataset.net) net.send(el.dataset.net, { team: Number(el.dataset.team) });
@@ -410,6 +463,7 @@ document.addEventListener('click', (e) => {
     syncPicks();
   }
 });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') net?.wake(); });
 app.addEventListener('focusin', (e) => { if (e.target.dataset.name !== undefined) e.target.select(); });
 app.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.target.dataset.name !== undefined || e.target.dataset.teamName !== undefined)) e.target.blur(); });
 app.addEventListener('change', (e) => { if (e.target.dataset.teamName !== undefined) net.send('name', { team: Number(e.target.dataset.teamName), name: e.target.value }); });
