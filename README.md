@@ -60,3 +60,7 @@ npm run dev
 - مين يبدأ بالقرعة، والوقت من السيرفر. نص السؤال ما يوصل إلا لما ينفتح، والإجابة ما توصل إلا بعد الكشف.
 
 النشر بأمر واحد: `node tools/deploy.mjs`. والألوان كلها في `tools/themes.py`.
+
+## After changing questions
+
+Run `node tools/twins.mjs`. It finds questions that ask for the same fact, so a group never gets both.
