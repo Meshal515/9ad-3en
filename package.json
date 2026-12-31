@@ -1,0 +1,13 @@
+{
+  "name": "9ad-3en",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler d1 migrations apply DB --local && wrangler dev",
+    "deploy": "wrangler deploy",
+    "generate": "node tools/generate.mjs"
+  },
+  "devDependencies": {
+    "wrangler": "^4.177.0"
+  }
+}

@@ -1,0 +1,239 @@
+import { CATEGORIES, LEVELS, PICK } from './categories.js';
+import { ICONS, UI, LETTERS } from './icons.js';
+
+const app = document.getElementById('app');
+const dialog = document.getElementById('dialog');
+const TIMES = [60, 30]; // the team whose turn it is, then the other team
+const TEAM = ['saad', 'ain'];
+const KEY = 'sad-ain';
+const CODE = /^[A-HJ-NP-Z2-9]{6}$/;
+const catalog = Object.fromEntries(CATEGORIES.map((c) => [c.id, c]));
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const glyph = (t) => (t ? LETTERS[1].replace('glyph', 'glyph ain-glyph') : LETTERS[0]);
+
+const newCode = () => {
+  const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  return [...crypto.getRandomValues(new Uint8Array(6))].map((n) => abc[n % 32]).join('');
+};
+const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) ?? {}; } catch { return {}; } };
+const state = { group: newCode(), names: ['فريق صاد', 'فريق عين'], screen: 'home', picks: [], game: null, ...load() };
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* private mode: play on without saving */ } };
+
+async function api(path, body) {
+  const res = await fetch(path, body && { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  if (!res.ok) throw new Error(`${path}: ${res.status}`);
+  return res.json();
+}
+
+/* ---------- screens ---------- */
+const half = (t, inner) => `<section class="half ${TEAM[t]}" data-half="${t}">${glyph(t)}${inner}</section>`;
+
+const screens = {
+  home: () => `<div class="screen"><h1 class="sr" tabindex="-1">صاد عين، لعبة أسئلة لفريقين</h1><div class="halves">
+    ${[0, 1].map((t) => half(t, `<label><span class="sr">اسم الفريق ${t ? 'الثاني' : 'الأول'}</span><input class="name" data-name="${t}" maxlength="18" autocomplete="off" value="${esc(state.names[t])}"></label>`)).join('')}
+    <div class="dock"><button class="btn" data-do="pick">اختاروا الفئات</button>
+    <button class="code" data-do="code">رمز الجمعة <b dir="ltr">${state.group}</b></button></div></div></div>`,
+
+  pick: () => `<div class="screen"><header class="head"><div><h1 tabindex="-1">اختاروا 6 فئات</h1><p class="turn" id="turn" aria-live="polite"></p></div>
+    <button class="round" data-do="home" aria-label="رجوع للبداية">${UI.close}</button></header>
+    <div id="notice"></div>
+    <div class="cats">${CATEGORIES.map((c) => `<button class="cat" data-cat="${c.id}"><span>${ICONS[c.id]}</span><div><strong>${c.name}</strong><small data-left="${c.id}">&nbsp;</small></div></button>`).join('')}</div>
+    <footer class="bar"><button class="btn" data-do="clear">امسح الاختيار</button><button class="btn main" data-do="start" id="start"></button></footer></div>`,
+
+  board: () => {
+    const g = state.game;
+    return `<div class="screen"><h1 class="sr" tabindex="-1">لوحة الأسئلة، الدور على ${esc(state.names[g.turn])}</h1>
+    <header class="scores">${[0, 1].map((t) => `<div class="score ${TEAM[t]} ${g.turn === t ? 'on' : ''}">${LETTERS[t]}<div><span>${esc(state.names[t])}</span><b>${scores()[t]}</b></div></div>`).join('')}</header>
+    <div class="board">${g.categories.map((id) => `<section class="col"><h2><span>${ICONS[id]}</span>${catalog[id].name}</h2>${tiles(id)}</section>`).join('')}</div>
+    <footer class="tools">${g.log.length ? `<button class="btn icon" data-do="undo">${UI.undo}تراجع عن آخر سؤال</button>` : ''}<button class="btn" data-do="quit">إنهاء اللعبة</button></footer></div>`;
+  },
+
+  question: () => {
+    const { open } = state.game, q = question(open.id), t = open.team;
+    const head = `<header class="qhead"><span>${ICONS[q.category]}</span><p>${catalog[q.category].name}, ${q.level} نقطة<small>${open.revealed ? 'الإجابة' : `الجواب عند ${esc(state.names[t])}`}</small></p>`.replace(', ', '، ');
+    if (open.revealed)
+      return `<div class="screen">${head}</header><div class="qbody open"><h1 tabindex="-1">${esc(q.question)}</h1><p class="answer" dir="auto">${esc(q.answer)}</p></div>
+      <footer class="who"><p>مين جاوب صح؟</p><div class="acts">${[0, 1].map((i) => `<button class="btn team ${TEAM[i]}" data-win="${i}">${esc(state.names[i])}</button>`).join('')}<button class="btn" data-win="-1">محد</button></div></footer></div>`;
+    return `<div class="screen ${TEAM[t]}"><div class="meter"><i id="meter"></i></div>${head}<div class="clock" id="clock" role="timer" aria-label="الثواني المتبقية"></div></header>
+      <div class="qbody"><h1 tabindex="-1">${esc(q.question)}</h1></div>
+      <footer class="acts qacts"><button class="btn icon" data-do="pause">${open.paused ? `${UI.play}كمّل الوقت` : `${UI.pause}وقّف الوقت`}</button>
+      ${open.phase === 0 ? `<button class="btn" data-do="pass">حوّل إلى ${esc(state.names[1 - t])}</button>` : ''}<button class="btn main" data-do="reveal">أظهر الإجابة</button></footer></div>`;
+  },
+
+  result: () => {
+    const s = scores(), tie = s[0] === s[1];
+    return `<div class="screen"><h1 class="sr" tabindex="-1">${tie ? 'تعادل' : `الفائز ${esc(state.names[s[0] > s[1] ? 0 : 1])}`}</h1><div class="halves">
+    ${[0, 1].map((t) => half(t, `<p class="result">${esc(state.names[t])}<b>${s[t]}</b>${tie ? 'تعادل' : s[t] > s[1 - t] ? 'مبروك الفوز' : 'حظ أوفر'}</p>`)).join('')}
+    <div class="dock"><button class="btn" data-do="again">لعبة جديدة</button></div></div></div>`;
+  },
+};
+
+const question = (id) => state.game.questions.find((q) => q.id === id);
+const scores = () => state.game.log.reduce((s, l) => { if (l.win >= 0) s[l.win] += question(l.id).level; return s; }, [0, 0]);
+function tiles(cat) {
+  return LEVELS.flatMap((level) => state.game.questions.filter((q) => q.category === cat && q.level === level)).map((q) => {
+    const done = state.game.log.find((l) => l.id === q.id);
+    if (!done) return `<button class="tile" data-q="${esc(q.id)}" aria-label="${catalog[cat].name} ${q.level}">${q.level}</button>`;
+    return done.win < 0 ? '<div class="tile done"><span class="sr">محد جاوب</span></div>'
+      : `<div class="tile done won ${TEAM[done.win]}"><span class="sr">${esc(state.names[done.win])}</span>${LETTERS[done.win]}</div>`;
+  }).join('');
+}
+
+function render(moveFocus = true) {
+  save();
+  app.innerHTML = screens[state.screen]();
+  if (moveFocus) { app.querySelector('h1')?.focus({ preventScroll: true }); scrollTo(0, 0); }
+  if (state.screen === 'pick') { syncPicks(); loadCounts(); }
+  if (state.screen === 'result') {
+    const s = scores();
+    if (s[0] !== s[1]) requestAnimationFrame(() => requestAnimationFrame(() => {
+      const el = app.querySelector(`[data-half="${s[0] > s[1] ? 0 : 1}"]`);
+      if (el) el.style.flexGrow = 2;
+    }));
+  }
+  tick();
+}
+const go = (screen) => { state.screen = screen; render(); };
+
+/* ---------- picking: teams alternate ---------- */
+const nextPicker = () => (state.picks.filter((p) => p.team === 0).length <= state.picks.filter((p) => p.team === 1).length ? 0 : 1);
+function syncPicks() {
+  for (const el of app.querySelectorAll('[data-cat]')) {
+    const pick = state.picks.find((p) => p.id === el.dataset.cat);
+    el.setAttribute('aria-pressed', Boolean(pick));
+    el.classList.remove(...TEAM);
+    if (pick) el.classList.add(TEAM[pick.team]);
+  }
+  const left = PICK - state.picks.length, start = document.getElementById('start');
+  start.disabled = left > 0;
+  start.textContent = left === 0 ? 'ابدأ اللعبة' : left === 1 ? 'باقي فئة وحدة' : left === 2 ? 'باقي فئتين' : `باقي ${left} فئات`;
+  document.getElementById('turn').textContent = left ? `الاختيار على ${state.names[nextPicker()]}` : 'جاهزين';
+}
+async function loadCounts() {
+  try {
+    const { categories } = await api(`/api/categories?group=${state.group}`);
+    for (const c of categories) {
+      const el = app.querySelector(`[data-left="${c.id}"]`), games = Math.floor(c.fresh / 6);
+      if (el) el.textContent = games === 0 ? 'لعبتوا أسئلتها' : games === 1 ? 'تكفي لعبة وحدة' : games === 2 ? 'تكفي لعبتين' : games <= 10 ? `تكفي ${games} ألعاب` : `تكفي ${games} لعبة`;
+    }
+  } catch { notice('ما قدرنا نوصل للأسئلة. تأكد من الإنترنت وحاول مرة ثانية.', 'retry'); }
+}
+function notice(text, action) {
+  const el = document.getElementById('notice');
+  if (el) el.innerHTML = `<div class="notice" role="alert">${text}<button class="btn" data-do="${action}">حاول مرة ثانية</button></div>`;
+}
+async function start(button) {
+  button.disabled = true;
+  button.textContent = 'نجهز الأسئلة';
+  try {
+    const categories = state.picks.map((p) => p.id);
+    const { questions } = await api('/api/games', { group: state.group, categories });
+    state.game = { categories, questions, turn: 0, log: [], open: null };
+    state.picks = [];
+    go('board');
+  } catch {
+    if (state.screen !== 'pick') return;
+    syncPicks();
+    notice('ما قدرنا نبدأ اللعبة. تأكد من الإنترنت وحاول مرة ثانية.', 'start-again');
+  }
+}
+
+/* ---------- question clock ---------- */
+let endsAt = 0, frame = 0;
+function openQuestion(id) {
+  state.game.open = { id, team: state.game.turn, phase: 0, left: TIMES[0] * 1000, paused: false, revealed: false };
+  api('/api/seen', { group: state.group, question: id }).catch(() => {});
+  setClock();
+  go('question');
+}
+const setClock = () => { endsAt = performance.now() + state.game.open.left; };
+function pass() {
+  Object.assign(state.game.open, { team: 1 - state.game.open.team, phase: 1, left: TIMES[1] * 1000, paused: false });
+  setClock();
+  render();
+}
+function tick() {
+  cancelAnimationFrame(frame);
+  const open = state.game?.open;
+  if (state.screen !== 'question' || !open || open.revealed) return;
+  const before = Math.ceil(open.left / 1000);
+  if (!open.paused) open.left = Math.max(0, endsAt - performance.now());
+  const seconds = Math.ceil(open.left / 1000);
+  document.getElementById('clock').textContent = seconds;
+  document.getElementById('meter').style.transform = `scaleX(${open.left / (TIMES[open.phase] * 1000)})`;
+  if (seconds !== before) save();
+  if (open.left === 0) { if (open.phase === 0) pass(); return; }
+  if (!open.paused) frame = requestAnimationFrame(tick);
+}
+function award(win) {
+  const g = state.game;
+  g.log.push({ id: g.open.id, win, turn: g.turn });
+  g.open = null;
+  g.turn = 1 - g.turn;
+  go(g.log.length === g.questions.length ? 'result' : 'board');
+}
+
+/* ---------- dialogs ---------- */
+function ask(html) { dialog.innerHTML = html; dialog.showModal(); }
+const askCode = () => ask(`<form data-form="code"><h2>رمز الجمعة</h2><p>الرمز يحفظ الأسئلة اللي لعبتوها عشان ما تتكرر. اكتبه في أي جهاز ثاني وكملوا عليه.</p>
+  <label>الرمز<input name="code" dir="ltr" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${state.group}"></label><p class="err" role="alert"></p>
+  <div class="acts"><button class="btn main">احفظ الرمز</button><button type="button" class="btn" data-do="dismiss">رجوع</button></div></form>`);
+const askQuit = () => ask(`<h2>تنهون اللعبة؟</h2><p>بتطلع النتيجة الحالية، وما تقدرون ترجعون لهاللوحة.</p>
+  <div class="acts"><button class="btn main" data-do="finish">إنهاء اللعبة</button><button class="btn" data-do="dismiss">كملوا اللعب</button></div>`);
+
+/* ---------- actions ---------- */
+const actions = {
+  home: () => go('home'),
+  pick: () => go('pick'),
+  clear: () => { state.picks = []; save(); syncPicks(); },
+  retry: () => { document.getElementById('notice').innerHTML = ''; loadCounts(); },
+  'start-again': () => { document.getElementById('notice').innerHTML = ''; start(document.getElementById('start')); },
+  start,
+  code: askCode,
+  dismiss: () => dialog.close(),
+  quit: askQuit,
+  finish: () => { dialog.close(); go('result'); },
+  again: () => { state.game = null; go('pick'); },
+  undo: () => { state.game.turn = state.game.log.pop().turn; render(); },
+  pass,
+  pause: () => {
+    const { open } = state.game;
+    open.paused = !open.paused;
+    if (!open.paused) setClock();
+    render(false);
+    app.querySelector('[data-do=pause]').focus();
+  },
+  reveal: () => { state.game.open.revealed = true; render(); },
+};
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('button');
+  if (!el || el.disabled) return;
+  const { do: action, cat, q, win } = el.dataset;
+  if (action) actions[action](el);
+  else if (q) openQuestion(q);
+  else if (win) award(Number(win));
+  else if (cat) {
+    const i = state.picks.findIndex((p) => p.id === cat);
+    if (i >= 0) state.picks.splice(i, 1);
+    else if (state.picks.length < PICK) state.picks.push({ id: cat, team: nextPicker() });
+    save();
+    syncPicks();
+  }
+});
+app.addEventListener('input', (e) => {
+  const t = e.target.dataset.name;
+  if (t === undefined) return;
+  state.names[t] = e.target.value.trim() || ['فريق صاد', 'فريق عين'][t];
+  save();
+});
+dialog.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const code = new FormData(e.target).get('code').trim().toUpperCase();
+  if (!CODE.test(code)) { dialog.querySelector('.err').textContent = 'الرمز 6 خانات، حروف إنجليزية وأرقام، بدون O وI و0 و1.'; return; }
+  state.group = code;
+  dialog.close();
+  render();
+});
+
+if (state.game?.open) setClock();
+render();

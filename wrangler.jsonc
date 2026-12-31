@@ -1,0 +1,16 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "9ad-3en",
+  "account_id": "f09322137c0a6385a55dead87a50811b",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./public", "run_worker_first": ["/api/*"] },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "9ad-3en",
+      "database_id": "1436aec1-e8d2-45c5-999c-47d66bda5033"
+    }
+  ],
+  "observability": { "enabled": true }
+}
