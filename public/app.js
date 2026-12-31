@@ -1,6 +1,6 @@
-import { CATEGORIES, LEVELS, PICK } from './categories.js';
+import { CATEGORIES, LEVELS, PICK, SECTIONS } from './categories.js';
 import { UI, LETTERS } from './icons.js';
-import { ART } from './art.js';
+import { PHOTOS } from './photos.js';
 
 const app = document.getElementById('app');
 const dialog = document.getElementById('dialog');
@@ -18,6 +18,9 @@ const newCode = () => {
 };
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) ?? {}; } catch { return {}; } };
 const state = { group: newCode(), names: ['فريق صاد', 'فريق عين'], screen: 'home', picks: [], game: null, ...load() };
+// A pick saved before the categories changed may no longer exist.
+state.picks = state.picks.filter((p) => catalog[p.id]);
+if (state.game?.categories.some((id) => !catalog[id])) Object.assign(state, { game: null, screen: 'home' });
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* private mode: play on without saving */ } };
 
 async function api(path, body) {
@@ -33,30 +36,33 @@ const screens = {
   home: () => `<div class="screen"><h1 class="sr" tabindex="-1">صاد عين، لعبة أسئلة لفريقين</h1><div class="halves">
     ${[0, 1].map((t) => half(t, `<label><span class="sr">اسم الفريق ${t ? 'الثاني' : 'الأول'}</span><input class="name" data-name="${t}" maxlength="18" autocomplete="off" value="${esc(state.names[t])}"></label>`)).join('')}
     <div class="dock"><button class="btn" data-do="pick">اختاروا الفئات</button>
-    <button class="code" data-do="code">رمز الجمعة <b dir="ltr">${state.group}</b></button></div></div></div>`,
+    <button class="code" data-do="code">رمز الجمعة <b dir="ltr">${state.group}</b></button></div>
+    <button class="round gear" data-do="settings" aria-label="الضبط">${UI.gear}</button></div></div>`,
 
   pick: () => `<div class="screen"><header class="head"><div><h1 tabindex="-1">اختاروا 6 فئات</h1><p class="turn" id="turn" aria-live="polite"></p></div>
     <button class="round" data-do="home" aria-label="رجوع للبداية">${UI.close}</button></header>
     <div id="notice"></div>
-    <div class="cats">${CATEGORIES.map((c) => `<button class="cat" data-cat="${c.id}"><span class="art">${ART[c.id]}</span><small data-left="${c.id}" hidden></small><i class="stamp"></i><strong>${c.name}</strong></button>`).join('')}</div>
-    <footer class="bar"><button class="btn" data-do="clear">امسح الاختيار</button><button class="btn main" data-do="start" id="start"></button></footer></div>`,
+    <nav class="chips" aria-label="الأقسام">${SECTIONS.map((x) => `<a href="#s-${x.id}">${x.name}</a>`).join('')}</nav>
+    <div class="sections">${SECTIONS.map((x) => `<details class="section" id="s-${x.id}" open><summary><h2>${x.name}</h2>${UI.minus}</summary><div class="cats">${x.categories.map(card).join('')}</div></details>`).join('')}</div>
+    <footer class="bar">${[0, 1].map((t) => `<div class="tray ${TEAM[t]}" data-tray="${t}"></div>`).join('')}<button class="btn main" data-do="start" id="start"></button></footer></div>`,
 
   board: () => {
     const g = state.game;
     return `<div class="screen"><h1 class="sr" tabindex="-1">لوحة الأسئلة، الدور على ${esc(state.names[g.turn])}</h1>
     <header class="scores">${[0, 1].map((t) => `<div class="score ${TEAM[t]} ${g.turn === t ? 'on' : ''}">${LETTERS[t]}<div><span>${esc(state.names[t])}</span><b>${scores()[t]}</b></div></div>`).join('')}</header>
-    <div class="board">${g.categories.map((id) => `<section class="col"><h2><span class="art">${ART[id]}</span>${catalog[id].name}</h2>${tiles(id)}</section>`).join('')}</div>
-    <footer class="tools">${g.log.length ? `<button class="btn icon" data-do="undo">${UI.undo}تراجع عن آخر سؤال</button>` : ''}<button class="btn" data-do="quit">إنهاء اللعبة</button></footer></div>`;
+    <div class="board">${g.categories.map((id) => `<section class="col"><h2><span class="art">${photo(id)}</span><span class="label" dir="auto">${catalog[id].name}</span></h2><div class="grid">${tiles(id)}</div></section>`).join('')}</div>
+    <footer class="tools">${g.log.length ? `<button class="btn icon" data-do="undo">${UI.undo}تراجع عن آخر سؤال</button>` : ''}<button class="btn" data-do="settings">الضبط</button><button class="btn" data-do="quit">إنهاء اللعبة</button></footer></div>`;
   },
 
   question: () => {
     const { open } = state.game, q = question(open.id), t = open.team;
-    const head = `<header class="qhead"><span class="art">${ART[q.category]}</span><p>${catalog[q.category].name}, ${q.level} نقطة<small>${open.revealed ? 'الإجابة' : `الجواب عند ${esc(state.names[t])}`}</small></p>`.replace(', ', '، ');
+    const figure = q.image ? `<figure class="shot"><img src="${esc(q.image.url)}" alt="صورة السؤال"></figure>` : '';
+    const head = `<header class="qhead"><span class="art">${photo(q.category)}</span><p><span dir="auto">${catalog[q.category].name}</span><small>${open.revealed ? 'الإجابة' : `الجواب عند ${esc(state.names[t])}`}</small></p><b class="worth l${q.level}">${q.level}</b>`;
     if (open.revealed)
-      return `<div class="screen">${head}</header><div class="qbody open"><h1 tabindex="-1">${esc(q.question)}</h1><p class="answer" dir="auto">${esc(q.answer)}</p></div>
+      return `<div class="screen">${head}</header><div class="qbody open ${figure && 'with-shot'}">${figure}<div class="text"><h1 tabindex="-1">${esc(q.question)}</h1><p class="answer" dir="auto">${esc(q.answer)}</p></div></div>
       <footer class="who"><p>مين جاوب صح؟</p><div class="acts">${[0, 1].map((i) => `<button class="btn team ${TEAM[i]}" data-win="${i}">${esc(state.names[i])}</button>`).join('')}<button class="btn" data-win="-1">محد</button></div></footer></div>`;
     return `<div class="screen ${TEAM[t]}"><div class="meter"><i id="meter"></i></div>${head}<div class="clock" id="clock" role="timer" aria-label="الثواني المتبقية"></div></header>
-      <div class="qbody"><h1 tabindex="-1">${esc(q.question)}</h1></div>
+      <div class="qbody ${figure && 'with-shot'}">${figure}<div class="text"><h1 tabindex="-1">${esc(q.question)}</h1></div></div>
       <footer class="acts qacts"><button class="btn icon" data-do="pause">${open.paused ? `${UI.play}كمّل الوقت` : `${UI.pause}وقّف الوقت`}</button>
       ${open.phase === 0 ? `<button class="btn" data-do="pass">حوّل إلى ${esc(state.names[1 - t])}</button>` : ''}<button class="btn main" data-do="reveal">أظهر الإجابة</button></footer></div>`;
   },
@@ -69,12 +75,14 @@ const screens = {
   },
 };
 
+const photo = (id) => `<img src="${esc(PHOTOS[id].url)}" alt="" decoding="async" style="object-position:${PHOTOS[id].focus ?? '50% 50%'}">`;
+const card = (c) => `<button class="cat" data-cat="${c.id}"><span class="art">${photo(c.id)}</span><small data-left="${c.id}" hidden></small><i class="stamp"></i><strong dir="auto">${c.name}</strong></button>`;
 const question = (id) => state.game.questions.find((q) => q.id === id);
 const scores = () => state.game.log.reduce((s, l) => { if (l.win >= 0) s[l.win] += question(l.id).level; return s; }, [0, 0]);
 function tiles(cat) {
   return LEVELS.flatMap((level) => state.game.questions.filter((q) => q.category === cat && q.level === level)).map((q) => {
     const done = state.game.log.find((l) => l.id === q.id);
-    if (!done) return `<button class="tile" data-q="${esc(q.id)}" aria-label="${catalog[cat].name} ${q.level}">${q.level}</button>`;
+    if (!done) return `<button class="tile l${q.level}" data-q="${esc(q.id)}" aria-label="${catalog[cat].name} ${q.level}">${q.level}</button>`;
     return done.win < 0 ? '<div class="tile done"><span class="sr">محد جاوب</span></div>'
       : `<div class="tile done won ${TEAM[done.win]}"><span class="sr">${esc(state.names[done.win])}</span>${LETTERS[done.win]}</div>`;
   }).join('');
@@ -99,12 +107,17 @@ const go = (screen) => { state.screen = screen; render(); };
 /* ---------- picking: teams alternate ---------- */
 const nextPicker = () => (state.picks.filter((p) => p.team === 0).length <= state.picks.filter((p) => p.team === 1).length ? 0 : 1);
 function syncPicks() {
-  for (const el of app.querySelectorAll('[data-cat]')) {
+  for (const el of app.querySelectorAll('.cat')) {
     const pick = state.picks.find((p) => p.id === el.dataset.cat);
     el.setAttribute('aria-pressed', Boolean(pick));
     el.classList.remove(...TEAM);
     if (pick) el.classList.add(TEAM[pick.team]);
     el.querySelector('.stamp').innerHTML = pick ? LETTERS[pick.team] : '';
+  }
+  for (const t of [0, 1]) {
+    const mine = state.picks.filter((p) => p.team === t);
+    app.querySelector(`[data-tray="${t}"]`).innerHTML = `<b>${esc(state.names[t])}</b>${[0, 1, 2].map((i) =>
+      mine[i] ? `<button class="slot art" data-cat="${mine[i].id}" aria-label="شيل ${catalog[mine[i].id].name}">${photo(mine[i].id)}</button>` : '<span class="slot"></span>').join('')}`;
   }
   const left = PICK - state.picks.length, start = document.getElementById('start');
   start.disabled = left > 0;
@@ -135,6 +148,8 @@ async function start(button) {
     const { questions } = await api('/api/games', { group: state.group, categories });
     state.game = { categories, questions, turn: 0, log: [], open: null };
     state.picks = [];
+    // Fetch the pictures now, so each one is ready when its question opens.
+    for (const q of questions) if (q.image) new Image().src = q.image.url;
     go('board');
   } catch {
     if (state.screen !== 'pick') return;
@@ -179,22 +194,32 @@ function award(win) {
 }
 
 /* ---------- dialogs ---------- */
-function ask(html) { dialog.innerHTML = html; dialog.showModal(); }
+function ask(html) { dialog.innerHTML = html; if (!dialog.open) dialog.showModal(); }
 const askCode = () => ask(`<form data-form="code"><h2>رمز الجمعة</h2><p>الرمز يحفظ الأسئلة اللي لعبتوها عشان ما تتكرر. اكتبه في أي جهاز ثاني وكملوا عليه.</p>
   <label>الرمز<input name="code" dir="ltr" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${state.group}"></label><p class="err" role="alert"></p>
   <div class="acts"><button class="btn main">احفظ الرمز</button><button type="button" class="btn" data-do="dismiss">رجوع</button></div></form>`);
 const askQuit = () => ask(`<h2>تنهون اللعبة؟</h2><p>بتطلع النتيجة الحالية، وما تقدرون ترجعون لهاللوحة.</p>
   <div class="acts"><button class="btn main" data-do="finish">إنهاء اللعبة</button><button class="btn" data-do="dismiss">كملوا اللعب</button></div>`);
 
+const right = (name, p) => `<li><a href="${esc(p.page)}" target="_blank" rel="noopener">${esc(name)}</a><span dir="ltr">${esc(p.credit)}</span></li>`;
+function showSettings() {
+  const asked = (state.game?.questions ?? []).filter((q) => q.image && state.game.log.some((l) => l.id === q.id));
+  ask(`<h2>الضبط</h2>
+  <div class="setting"><span>رمز الجمعة <b dir="ltr">${state.group}</b></span>${state.screen === 'home' ? '<button class="btn" data-do="code">غيّر الرمز</button>' : ''}</div>
+  <h3>الحقوق</h3><p>الصور ملك لأصحابها، وجهازك يحمّلها من مصدرها مباشرة. اضغط الاسم عشان تشوف المصدر والرخصة.</p>
+  <ul class="credits">${asked.map((q) => right(q.question, q.image)).join('')}${CATEGORIES.map((c) => right(c.name, PHOTOS[c.id])).join('')}</ul>
+  <button class="btn main wide" data-do="dismiss">تم</button>`);
+}
+
 /* ---------- actions ---------- */
 const actions = {
   home: () => go('home'),
   pick: () => go('pick'),
-  clear: () => { state.picks = []; save(); syncPicks(); },
   retry: () => { document.getElementById('notice').innerHTML = ''; loadCounts(); },
   'start-again': () => { document.getElementById('notice').innerHTML = ''; start(document.getElementById('start')); },
   start,
   code: askCode,
+  settings: showSettings,
   dismiss: () => dialog.close(),
   quit: askQuit,
   finish: () => { dialog.close(); go('result'); },
@@ -239,6 +264,18 @@ dialog.addEventListener('submit', (e) => {
   dialog.close();
   render();
 });
+
+// Pictures come from other sites, so give a slow one three more chances.
+// Until it arrives it shows as a plain panel, never a broken icon.
+app.addEventListener('error', ({ target: img }) => {
+  if (img.tagName !== 'IMG') return;
+  img.parentElement.classList.add('missing');
+  const tries = Number(img.dataset.tries ?? 0);
+  if (tries === 3) return;
+  img.dataset.tries = tries + 1;
+  setTimeout(() => { img.src = img.src; }, 1500 * (tries + 1));
+}, true);
+app.addEventListener('load', ({ target }) => { if (target.tagName === 'IMG') target.parentElement.classList.remove('missing'); }, true);
 
 if (state.game?.open) setClock();
 render();

@@ -1,25 +1,29 @@
 import { CATEGORIES, LEVELS, PICK } from '../public/categories.js';
 import { QUESTIONS } from './questions.js';
+import { generate, neediest } from './generate.js';
 
 const IDS = new Set(CATEGORIES.map((c) => c.id));
-const KNOWN = new Set(QUESTIONS.map((q) => q.id));
 const GROUP = /^[A-HJ-NP-Z2-9]{6}$/;
 const json = (data, status = 200) =>
   Response.json(data, { status, headers: { 'cache-control': 'no-store' } });
 const bad = (error) => json({ error }, 400);
-const pool = (category, level) => QUESTIONS.filter((q) => q.category === category && q.level === level);
+const pool = (bank, category, level) => bank.filter((q) => q.category === category && q.level === level);
 
-async function history(group, db) {
-  const { results } = await db.prepare('SELECT question_id, played_at FROM plays WHERE group_code = ?').bind(group).all();
-  return new Map(results.map((r) => [r.question_id, r.played_at]));
+// The written bank plus everything the AI added, and what this group has opened.
+async function load(group, db) {
+  const [ai, plays] = await db.batch([
+    db.prepare("SELECT id, category, level, question, answer, image FROM ai_questions WHERE status = 'active'"),
+    db.prepare('SELECT question_id, played_at FROM plays WHERE group_code = ?').bind(group),
+  ]);
+  return { bank: [...QUESTIONS, ...ai.results.map((q) => ({ ...q, image: q.image && JSON.parse(q.image) }))], seen: new Map(plays.results.map((r) => [r.question_id, r.played_at])) };
 }
 
 // How many full games each category still has without a repeat.
 async function categories(url, db) {
   const group = url.searchParams.get('group') ?? '';
   if (!GROUP.test(group)) return bad('invalid group');
-  const seen = await history(group, db);
-  const games = (c) => Math.min(...LEVELS.map((l) => Math.floor(pool(c, l).filter((q) => !seen.has(q.id)).length / 2)));
+  const { bank, seen } = await load(group, db);
+  const games = (c) => Math.min(...LEVELS.map((l) => Math.floor(pool(bank, c, l).filter((q) => !seen.has(q.id)).length / 2)));
   return json({ categories: CATEGORIES.map(({ id }) => ({ id, games: games(id) })) });
 }
 
@@ -30,22 +34,28 @@ async function newGame(body, db) {
   if (!GROUP.test(group ?? '')) return bad('invalid group');
   if (!Array.isArray(picked) || picked.length !== PICK || new Set(picked).size !== PICK || !picked.every((c) => IDS.has(c)))
     return bad('invalid categories');
-  const seen = await history(group, db);
+  const { bank, seen } = await load(group, db);
   const draw = (c, l) =>
-    pool(c, l)
+    pool(bank, c, l)
       .map((q) => ({ q, at: seen.get(q.id) ?? 0, r: Math.random() }))
       .sort((a, b) => a.at - b.at || a.r - b.r)
       .slice(0, 2)
       .map(({ q }) => q);
-  return json({ questions: picked.flatMap((c) => LEVELS.flatMap((l) => draw(c, l))) });
+  const questions = picked.flatMap((c) => LEVELS.flatMap((l) => draw(c, l)));
+  if (questions.length !== PICK * LEVELS.length * 2) return json({ error: 'not enough questions' }, 409);
+  return json({ questions });
 }
 
 async function markSeen(body, db) {
   const { group, question } = body;
-  if (!GROUP.test(group ?? '') || !KNOWN.has(question)) return bad('invalid play');
+  if (!GROUP.test(group ?? '') || typeof question !== 'string') return bad('invalid play');
   await db
-    .prepare('INSERT INTO plays (group_code, question_id, played_at) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET played_at = excluded.played_at')
-    .bind(group, question, Date.now())
+    .prepare(
+      `INSERT INTO plays (group_code, question_id, played_at)
+       SELECT ?1, ?2, ?3 WHERE ?4 OR EXISTS (SELECT 1 FROM ai_questions WHERE id = ?2)
+       ON CONFLICT DO UPDATE SET played_at = excluded.played_at`,
+    )
+    .bind(group, question, Date.now(), QUESTIONS.some((q) => q.id === question) ? 1 : 0)
     .run();
   return json({ ok: true });
 }
@@ -66,5 +76,14 @@ export default {
       console.error(error);
       return json({ error: 'server error' }, 500);
     }
+  },
+
+  // Hourly: grow one category. Nothing a visitor does can trigger a paid call.
+  async scheduled(event, env) {
+    if (!env.OPENAI_API_KEY) return console.log('OPENAI_API_KEY is not set, skipping');
+    const category = await neediest(env.DB);
+    if (!category) return console.log('every category is full');
+    const { rows, ...summary } = await generate(env, category);
+    console.log(JSON.stringify(summary));
   },
 };

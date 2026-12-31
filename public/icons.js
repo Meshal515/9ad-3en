@@ -2,6 +2,8 @@
 const svg = (body) =>
   `<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 export const UI = {
+  gear: svg('<circle stroke-width="4" cx="24" cy="24" r="12"/><circle stroke-width="3" cx="24" cy="24" r="4"/><path stroke-width="5" d="M24 5v6" transform="rotate(0 24 24)"/><path stroke-width="5" d="M24 5v6" transform="rotate(45 24 24)"/><path stroke-width="5" d="M24 5v6" transform="rotate(90 24 24)"/><path stroke-width="5" d="M24 5v6" transform="rotate(135 24 24)"/><path stroke-width="5" d="M24 5v6" transform="rotate(180 24 24)"/><path stroke-width="5" d="M24 5v6" transform="rotate(225 24 24)"/><path stroke-width="5" d="M24 5v6" transform="rotate(270 24 24)"/><path stroke-width="5" d="M24 5v6" transform="rotate(315 24 24)"/>'),
+  minus: svg('<path stroke-width="4" d="M14 24h20"/><path class="plus" stroke-width="4" d="M24 14v20"/>'),
   pause: svg('<path stroke-width="4" d="M18 12v24M30 12v24"/>'),
   play: svg('<path fill="currentColor" d="M17 11v26l20-13z"/>'),
   undo: svg('<path stroke-width="3" d="M31 13l8 8-8 8M39 21H19a9 9 0 0 0 0 18h6"/>'),

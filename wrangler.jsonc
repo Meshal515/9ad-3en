@@ -12,5 +12,7 @@
       "database_id": "1436aec1-e8d2-45c5-999c-47d66bda5033"
     }
   ],
+  "vars": { "OPENAI_MODEL": "gpt-6-luna" },
+  "triggers": { "crons": ["17 * * * *"] },
   "observability": { "enabled": true }
 }
