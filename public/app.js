@@ -3,6 +3,7 @@ import { AIDS, FINAL, HELPS, land, respun, spins, times, WHEEL } from './aids.js
 import { LOGO, MARKS, UI } from './icons.js';
 import { REASONS } from './reasons.js';
 import { PHOTOS } from './photos.js';
+import { ONLINE } from './edition.js';
 import { join, player, ROOM } from './online.js';
 
 const app = document.getElementById('app');
@@ -57,14 +58,14 @@ const screens = {
   home: () => `<div class="screen landing"><header class="top"><button class="round" data-do="settings" aria-label="الضبط">${UI.gear}</button></header>
     <section class="hero"><div class="fan" aria-hidden="true">${SHOWN.map((id, i) => `<figure style="--i:${i}"><span class="art">${photo(id)}</span><figcaption dir="auto">${catalog[id].name}</figcaption></figure>`).join('')}</div>
       <div class="pitch"><h1 tabindex="-1">${LOGO}</h1><p>ست فئات، 36 سؤال، وفريق واحد يفوز.</p>
-      <div class="acts"><button class="btn start" data-do="create">إنشاء لعبة</button>${state.game ? '<button class="btn ghost" data-do="resume">كمّل لعبتكم</button>' : '<button class="btn ghost" data-do="online">عندي رمز غرفة</button>'}</div></div></section>
+      <div class="acts"><button class="btn start" data-do="${ONLINE ? 'create' : 'setup'}">إنشاء لعبة</button>${state.game ? '<button class="btn ghost" data-do="resume">كمّل لعبتكم</button>' : ONLINE ? '<button class="btn ghost" data-do="online">عندي رمز غرفة</button>' : ''}</div></div></section>
     <section class="lifts"><h2>وسائل المساعدة</h2><p>ست وسائل، كل فريق يختار منها ثلاث ويستخدم كل وحدة مرة.</p><ul>${Object.entries(AIDS).map(([id, x]) => `<li>${UI[id]}<h3>${x.name}</h3><p>${x.hint}</p></li>`).join('')}</ul></section></div>`,
 
   create: () => `<div class="screen"><header class="head"><h1 tabindex="-1">كيف بتلعبون؟</h1><button class="round" data-do="home" aria-label="رجوع للبداية">${UI.close}</button></header>
     <div class="ways"><button class="way saad" data-do="setup">${UI.tv}<strong>على شاشة وحدة</strong><span>كلكم بنفس المكان، واللعبة على تلفزيون أو لابتوب أو جوال واحد.</span></button>
     <button class="way ain" data-do="online">${UI.phones}<strong>أونلاين</strong><span>كل واحد من جهازه. سوّوا غرفة وأرسلوا رابطها، وتكلموا بالديسكورد.</span></button></div></div>`,
 
-  setup: () => `<div class="screen"><header class="head"><div><h1 tabindex="-1">سمّوا الفريقين</h1><p class="turn">وكل فريق يختار ثلاث وسائل مساعدة.</p></div><button class="round" data-do="create" aria-label="رجوع">${UI.close}</button></header>
+  setup: () => `<div class="screen"><header class="head"><div><h1 tabindex="-1">سمّوا الفريقين</h1><p class="turn">وكل فريق يختار ثلاث وسائل مساعدة.</p></div><button class="round" data-do="${ONLINE ? 'create' : 'home'}" aria-label="رجوع">${UI.close}</button></header>
     <div class="teams setup">${[0, 1].map((t) => `<section class="side ${TEAM[t]}">${MARKS[t]}<label class="naming"><span>${UI.pen}اسم الفريق</span><input class="name" data-name="${t}" maxlength="18" autocomplete="off" enterkeyhint="done" placeholder="${DEFAULT_NAMES[t]}" value="${esc(state.names[t])}"></label>${chooser(t, state.helps[t])}</section>`).join('')}</div>
     <footer class="bar"><button class="btn" data-do="code">رمز الجمعة <b dir="ltr">${state.group}</b></button><button class="btn main" data-do="pick" ${state.helps.every((h) => h.length === HELPS) ? '' : 'disabled'}>اختاروا الفئات</button></footer></div>`,
 
@@ -430,7 +431,7 @@ function showSettings() {
 
 /* ---------- online ---------- */
 const REMOTE = new Set(['pass', 'pause', 'reveal', 'undo', 'finish', 'again']); // the leader's buttons, carried out by the room
-let invited = (new URLSearchParams(location.search).get('room') ?? '').toUpperCase();
+let invited = !ONLINE ? '' : (new URLSearchParams(location.search).get('room') ?? '').toUpperCase();
 let linked = true;
 const SCREENS = { lobby: 'lobby', pick: 'pick', play: 'board', result: 'result' };
 function enter(code) {

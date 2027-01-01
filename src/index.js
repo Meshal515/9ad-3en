@@ -61,7 +61,7 @@ export default {
     try {
       // One Durable Object per room code keeps everyone in it in step.
       const room = url.pathname.match(/^\/api\/rooms\/([A-HJ-NP-Z2-9]{5})$/)?.[1];
-      if (room && request.headers.get('upgrade') === 'websocket') return await env.ROOMS.get(env.ROOMS.idFromName(room)).fetch(request);
+      if (room && env.ROOMS && request.headers.get('upgrade') === 'websocket') return await env.ROOMS.get(env.ROOMS.idFromName(room)).fetch(request);
       if (route === 'GET /api/categories') return await categories(url, env.DB);
       if (request.method === 'POST' && Object.hasOwn(POSTS, url.pathname)) {
         const body = await request.json().catch(() => null);
