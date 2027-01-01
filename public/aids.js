@@ -31,4 +31,6 @@ export const times = (aids, team) => (spins(aids).some((a) => a[2] === 'triple')
 export const respun = (last, live) => [...spins(last), ...spins(live).filter((a) => a[2] !== 'skip')];
 // A spun wheel and a call cannot be taken back.
 export const FINAL = new Set(['roulette', 'call']);
+// Leaving a question opened by mistake gives its helps back, apart from a call already made.
+export const unused = (aids) => (aids ?? []).filter((a) => AIDS[a[1]].when === 'board' || FINAL.has(a[1]));
 export const spins = (aids) => (aids ?? []).filter((a) => a[1] === 'roulette');

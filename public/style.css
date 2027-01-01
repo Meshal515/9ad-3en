@@ -358,3 +358,5 @@ button.offline { width: 100%; border: 0; }
 .spin .wide { width: 100%; }
 @media (max-height: 500px) and (orientation: landscape) { .spin { gap: 8px; } .spin h2 { font-size: 17px; } .wheel { width: 46dvh; } .spin .fate { font-size: 17px; } .spin .btn { min-height: 44px; } }
 .aid[disabled][aria-pressed=true] { opacity: 1; }
+.qhead p { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 480px) { .qhead { gap: 9px; } .qhead > .art { width: 48px; } .qhead .worth { padding-inline: 12px; } .qhead .round { width: 44px; height: 44px; padding: 11px; margin-inline-end: -8px; } }

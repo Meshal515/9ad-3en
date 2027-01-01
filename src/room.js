@@ -1,5 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
-import { AIDS, FINAL, HELPS, respun, spins, WHEEL } from '../public/aids.js';
+import { AIDS, FINAL, HELPS, respun, spins, unused, WHEEL } from '../public/aids.js';
 import { CATEGORIES, PICK } from '../public/categories.js';
 import { drawGame, remember, stocked } from './bank.js';
 
@@ -171,6 +171,12 @@ export class Room extends DurableObject {
       g.live.push(spun ? [team, aid, spun] : [team, aid]);
       if (spun === 'skip') Object.assign(g, { turn: 1 - team, live: spins(g.live) });
       if (aid === 'call') this.clock(CALL);
+    },
+    // The question was opened by mistake: back to the board, same turn, still there to choose.
+    unopen(me, _, leads) {
+      const g = this.s.game;
+      if (!leads || !g?.open || g.open.revealed) return false;
+      Object.assign(g, { open: null, live: unused(g.live) });
     },
     pause(me, _, leads) {
       const o = this.s.game?.open;

@@ -1,5 +1,5 @@
 import { CATEGORIES, LEVELS, PICK, SECTIONS } from './categories.js';
-import { AIDS, FINAL, HELPS, land, respun, spins, times, WHEEL } from './aids.js';
+import { AIDS, FINAL, HELPS, land, respun, spins, times, unused, WHEEL } from './aids.js';
 import { LOGO, MARKS, UI } from './icons.js';
 import { PHOTOS } from './photos.js';
 import { ONLINE } from './edition.js';
@@ -107,7 +107,7 @@ const screens = {
     if (open.revealed)
       return `<div class="screen">${head}</header><div class="qbody open ${figure && 'with-shot'}">${figure}<div class="text"><h1 tabindex="-1">${wording(q)}</h1><p class="answer" dir="auto">${esc(q.answer)}</p></div></div>
       <footer class="who">${runs() ? '<p>مين جاوب صح؟</p>' : led('يحدد مين جاوب صح')}<div class="acts" ${runs() ? '' : 'hidden'}>${[0, 1].map((i) => `<button class="btn team ${TEAM[i]}" data-win="${i}">${esc(state.names[i])}</button>`).join('')}<button class="btn" data-win="-1">محد</button></div></footer></div>`;
-    return `<div class="screen ${TEAM[t]}"><div class="meter"><i id="meter"></i></div>${head}<div class="clock" id="clock" role="timer" aria-label="الثواني المتبقية"></div></header>
+    return `<div class="screen ${TEAM[t]}"><div class="meter"><i id="meter"></i></div>${head}<div class="clock" id="clock" role="timer" aria-label="الثواني المتبقية"></div>${runs() ? `<button class="round" data-do="unopen" aria-label="رجوع بدون جواب" title="رجوع بدون جواب">${UI.close}</button>` : ''}</header>
       <div class="qbody ${figure && 'with-shot'}">${figure}<div class="text"><h1 tabindex="-1">${wording(q)}</h1><div class="aids">${notes()}${aidButtons(t, 'question')}</div></div></div>
       <footer class="acts qacts">${runs() ? '' : led()}<div class="acts" ${runs() ? '' : 'hidden'}><button class="btn icon" data-do="pause">${open.paused ? `${UI.play}كمّل الوقت` : `${UI.pause}وقّف الوقت`}</button>
       ${open.phase === 0 ? `<button class="btn" data-do="pass">حوّل إلى ${esc(state.names[1 - t])}</button>` : ''}<button class="btn main" data-do="reveal">أظهر الإجابة</button></div></footer></div>`;
@@ -398,7 +398,7 @@ function showSettings() {
 }
 
 /* ---------- online ---------- */
-const REMOTE = new Set(['pass', 'pause', 'reveal', 'undo', 'finish', 'again']); // the leader's buttons, carried out by the room
+const REMOTE = new Set(['unopen', 'pass', 'pause', 'reveal', 'undo', 'finish', 'again']); // the leader's buttons, carried out by the room
 let invited = !ONLINE ? '' : (new URLSearchParams(location.search).get('room') ?? '').toUpperCase();
 let linked = true;
 const SCREENS = { lobby: 'lobby', pick: 'pick', play: 'board', result: 'result' };
@@ -501,6 +501,7 @@ const actions = {
   finish: () => { dialog.close(); go('result'); },
   again: () => { state.game = null; go('pick'); },
   undo: () => { const g = state.game, last = g.log.pop(); g.turn = last.turn; g.live = respun(last.aids, g.live); render(); },
+  unopen: () => { const g = state.game; g.open = null; g.live = unused(g.live); go('board'); },
   spun: () => { dialog.close(); render(false); },
   pass,
   pause: () => {
