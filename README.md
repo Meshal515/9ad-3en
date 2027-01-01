@@ -49,6 +49,11 @@ npm run dev
 
 الخط: Alexandria برخصة SIL OFL، نصها في `public/fonts/LICENSE`.
 
+## النسختين
+
+- **نسختنا:** فيها أونلاين، وتنتشر بـ`node tools/deploy.mjs`.
+- **نسخة الناس:** شاشة وحدة بس، بدون أونلاين، برابط وقاعدة بيانات لحالها. تنتشر بـ`node tools/deploy.mjs --public`.
+
 ## الأونلاين
 
 `src/room.js` هو الحكم: Durable Object لكل غرفة. الأجهزة ترسل الحركات فقط، والسيرفر يقرر.
