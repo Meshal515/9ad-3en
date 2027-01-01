@@ -32,7 +32,8 @@ for (const group of same.values())
     for (const b of group.slice(i + 1)) {
       const shared = [...a.words].filter((w) => b.words.has(w)).length;
       const close = shared >= 2 && shared / Math.min(a.words.size, b.words.size) >= 0.5;
-      if (close || (a.q.image && b.q.image)) pairs.push(`${a.q.id} ${b.q.id}`);
+      const emoji = a.q.category === b.q.category && [a, b].some((x) => /\p{Extended_Pictographic}/u.test(x.q.question));
+      if (close || emoji || (a.q.image && b.q.image)) pairs.push(`${a.q.id} ${b.q.id}`);
     }
   });
 

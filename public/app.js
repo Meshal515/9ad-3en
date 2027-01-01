@@ -93,10 +93,10 @@ const screens = {
     const figure = q.image ? `<figure class="shot"><img src="${esc(q.image.url)}" alt="صورة السؤال"></figure>` : '';
     const head = `<header class="qhead"><span class="art">${photo(q.category)}</span><p><span dir="auto">${catalog[q.category].name}</span><small>${open.revealed ? 'الإجابة' : `الجواب عند ${esc(state.names[t])}`}</small></p><b class="worth l${q.level}">${q.level}</b>`;
     if (open.revealed)
-      return `<div class="screen">${head}</header><div class="qbody open ${figure && 'with-shot'}">${figure}<div class="text"><h1 tabindex="-1">${esc(q.question)}</h1><p class="answer" dir="auto">${esc(q.answer)}</p></div></div>
+      return `<div class="screen">${head}</header><div class="qbody open ${figure && 'with-shot'}">${figure}<div class="text"><h1 tabindex="-1">${wording(q)}</h1><p class="answer" dir="auto">${esc(q.answer)}</p></div></div>
       <footer class="who">${runs() ? '<p>مين جاوب صح؟</p>' : led('يحدد مين جاوب صح')}<div class="acts" ${runs() ? '' : 'hidden'}>${[0, 1].map((i) => `<button class="btn team ${TEAM[i]}" data-win="${i}">${esc(state.names[i])}</button>`).join('')}<button class="btn" data-win="-1">محد</button></div></footer></div>`;
     return `<div class="screen ${TEAM[t]}"><div class="meter"><i id="meter"></i></div>${head}<div class="clock" id="clock" role="timer" aria-label="الثواني المتبقية"></div></header>
-      <div class="qbody ${figure && 'with-shot'}">${figure}<div class="text"><h1 tabindex="-1">${esc(q.question)}</h1><div class="aids">${notes()}${mayHelp(t) ? aidButton(t, 'two') + aidButton(t, 'call') : ''}</div></div></div>
+      <div class="qbody ${figure && 'with-shot'}">${figure}<div class="text"><h1 tabindex="-1">${wording(q)}</h1><div class="aids">${notes()}${mayHelp(t) ? aidButton(t, 'two') + aidButton(t, 'call') : ''}</div></div></div>
       <footer class="acts qacts">${runs() ? '' : led()}<div class="acts" ${runs() ? '' : 'hidden'}><button class="btn icon" data-do="pause">${open.paused ? `${UI.play}كمّل الوقت` : `${UI.pause}وقّف الوقت`}</button>
       ${open.phase === 0 ? `<button class="btn" data-do="pass">حوّل إلى ${esc(state.names[1 - t])}</button>` : ''}<button class="btn main" data-do="reveal">أظهر الإجابة</button></div></footer></div>`;
   },
@@ -128,6 +128,9 @@ function pickStatus() {
 }
 const photo = (id) => `<img src="${esc(PHOTOS[id].url)}" alt="" loading="lazy" decoding="async" style="object-position:${PHOTOS[id].focus ?? '50% 50%'}">`;
 const card = (c) => `<button class="cat" data-cat="${c.id}"><span class="art">${photo(c.id)}</span><small data-left="${c.id}" hidden></small><i class="stamp"></i><strong dir="auto">${c.name}</strong></button>`;
+// Picture riddles are written with emoji; those are drawn big.
+const EMOJI = /(?:(?:\p{Extended_Pictographic}|[0-9]\uFE0F?\u20E3)[\uFE0F\u200D\u{1F3FB}-\u{1F3FF}]*\s*)+/gu;
+const wording = (q) => esc(q.question).replace(EMOJI, (run) => `<span class="emoji">${run.trim()}</span> `);
 const question = (id) => state.game.questions.find((q) => q.id === id);
 const scores = () => state.game.log.reduce((s, l) => {
   if (l.win < 0) return s;
