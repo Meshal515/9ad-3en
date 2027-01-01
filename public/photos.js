@@ -187,11 +187,6 @@ export const PHOTOS = {
   "page": "https://commons.wikimedia.org/wiki/File:Falke_mit_Kappe.jpg",
   "credit": "Wikimedia Commons"
  },
- "logic": {
-  "url": "https://upload.wikimedia.org/wikipedia/commons/6/61/Rubiks_cube_solved.jpg",
-  "page": "https://commons.wikimedia.org/wiki/File:Rubiks_cube_solved.jpg",
-  "credit": "Wikimedia Commons"
- },
  "math": {
   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/cf/Casio_calculator_JS-20WK_in_201901_002.jpg/500px-Casio_calculator_JS-20WK_in_201901_002.jpg",
   "page": "https://commons.wikimedia.org/wiki/File:Casio_calculator_JS-20WK_in_201901_002.jpg",

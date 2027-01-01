@@ -4,7 +4,7 @@
 import { writeFileSync } from 'node:fs';
 import { QUESTIONS } from '../src/questions.js';
 
-const PUZZLES = new Set(['math', 'logic', 'order']);
+const PUZZLES = new Set(['math', 'order']);
 const COMMON = new Set('وش من مين اسم اي هو هي في علي عن بعد قبل هال كم وين عام سنه شو منو اللي الذي كان حرف'.split(' '));
 const plain = (s) =>
   s

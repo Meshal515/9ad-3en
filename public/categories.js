@@ -37,7 +37,6 @@ export const SECTIONS = [
     { id: 'dialect', name: 'لهجات خليجية' },
     { id: 'heritage', name: 'تراث خليجي' },
     { id: 'riddles', name: 'أمثال وألغاز' },
-    { id: 'logic', name: 'ألغاز منطقية' },
     { id: 'math', name: 'حساب ذهني' },
     { id: 'order', name: 'ترتيب' },
   ] },
