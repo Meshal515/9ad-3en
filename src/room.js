@@ -176,6 +176,7 @@ export class Room extends DurableObject {
       const o = this.s.game?.open;
       if (o?.revealed) await report(this.s.group, o.id, reason, this.env.DB);
       return false;
+    },
     // The question was opened by mistake: back to the board, same turn, still there to choose.
     unopen(me, _, leads) {
       const g = this.s.game;
