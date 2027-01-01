@@ -1,5 +1,5 @@
 import { CATEGORIES, LEVELS, PICK, SECTIONS } from './categories.js';
-import { AIDS, FINAL, HELPS, spins, WHEEL } from './aids.js';
+import { AIDS, FINAL, HELPS, land, respun, spins, times, WHEEL } from './aids.js';
 import { LOGO, MARKS, UI } from './icons.js';
 import { PHOTOS } from './photos.js';
 import { join, player, ROOM } from './online.js';
@@ -45,10 +45,10 @@ const chooser = (t, chosen, may = true) => `<div class="choose" role="group" ari
 const used = (t, aid) => state.game.log.some((l) => l.aids?.some((a) => a[0] === t && a[1] === aid)) || state.game.live?.some((a) => a[0] === t && a[1] === aid);
 const aidButton = (t, aid) => {
   const active = state.game.live?.some((a) => a[0] === t && a[1] === aid);
-  return `<button class="aid" data-aid="${aid}" aria-pressed="${Boolean(active)}" title="${AIDS[aid].hint}" ${used(t, aid) && !active ? 'disabled' : ''}>${UI[aid]}<span>${AIDS[aid].name}</span></button>`;
+  return `<button class="aid" data-aid="${aid}" aria-pressed="${Boolean(active)}" title="${AIDS[aid].hint}" ${used(t, aid) && (!active || FINAL.has(aid)) ? 'disabled' : ''}>${UI[aid]}<span>${AIDS[aid].name}</span></button>`;
 };
 // Helps taken before the question was opened stay visible to both teams while it is up.
-const notes = () => (state.game.live ?? []).filter((a) => AIDS[a[1]].when === 'board' && a[1] !== 'roulette').map(([t, aid]) =>
+const notes = () => (spins(state.game.live).some((a) => a[2] === 'triple') ? `<span class="aid note">${UI.roulette}<span>السؤال بثلاث أضعاف</span></span>` : '') + (state.game.live ?? []).filter((a) => AIDS[a[1]].when === 'board' && a[1] !== 'roulette').map(([t, aid]) =>
   `<span class="aid note">${UI[aid]}<span>${aid === 'pit' ? 'الحفرة مفعّلة' : aid === 'double' ? 'النقاط دبل' : `بلوك على لاعب من ${esc(state.names[1 - t])}`}</span></span>`).join('');
 const half = (t, inner) => `<section class="half ${TEAM[t]}" data-half="${t}">${inner}</section>`;
 
@@ -145,10 +145,10 @@ const EMOJI = /(?:(?:\p{Extended_Pictographic}|[0-9]\uFE0F?\u20E3)[\uFE0F\u200D\
 const wording = (q) => esc(q.question).replace(EMOJI, (run) => `<span class="emoji">${run.trim()}</span> `);
 const question = (id) => state.game.questions.find((q) => q.id === id);
 const scores = () => [...state.game.log, { win: -1, aids: state.game.live }].reduce((s, l) => {
-  for (const [t, , n] of spins(l.aids)) { s[t] += WHEEL[n].us; s[1 - t] += WHEEL[n].them; }
+  for (const [t, , id] of spins(l.aids)) [s[t], s[1 - t]] = land([s[t], s[1 - t]], id);
   if (l.win < 0) return s;
   const points = question(l.id).level;
-  s[l.win] += l.aids?.some((a) => a[0] === l.win && a[1] === 'double') ? points * 2 : points;
+  s[l.win] += points * times(l.aids, l.win);
   if (l.aids?.some((a) => a[0] === l.win && a[1] === 'pit')) s[1 - l.win] -= points;
   return s;
 }, [0, 0]);
@@ -301,9 +301,11 @@ function useAid(aid) {
     if (FINAL.has(aid)) return;
     g.live.splice(i, 1);
   } else if (aid === 'roulette') {
-    g.live.push([t, aid, Math.floor(Math.random() * WHEEL.length)]);
+    const spun = [t, aid, WHEEL[Math.floor(Math.random() * WHEEL.length)].id];
+    g.live.push(spun);
+    if (spun[2] === 'skip') Object.assign(g, { turn: 1 - t, live: spins(g.live) });
     save();
-    return spin(g.live.at(-1));
+    return spin(spun);
   } else {
     g.live.push([t, aid]);
     if (aid === 'call') {
@@ -318,13 +320,14 @@ function useAid(aid) {
 /* ---------- the wheel ---------- */
 const SLICE = 360 / WHEEL.length;
 const at = (deg, r) => `${(100 + r * Math.sin((deg * Math.PI) / 180)).toFixed(2)} ${(100 - r * Math.cos((deg * Math.PI) / 180)).toFixed(2)}`;
-function spin([t, , n]) {
+function spin([t, , id]) {
+  const n = WHEEL.findIndex((w) => w.id === id);
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   ask(`<div class="spin"><h2>${esc(state.names[t])} يدوّرون العجلة</h2><div class="wheel"><svg viewBox="0 0 200 200" aria-hidden="true">${WHEEL.map((w, i) =>
-    `<path class="s${i % 3}" d="M100 100L${at(i * SLICE, 98)}A98 98 0 0 1 ${at((i + 1) * SLICE, 98)}z"/><text class="s${i % 3}" transform="rotate(${(i + 0.5) * SLICE} 100 100)" x="100" y="38" text-anchor="middle" direction="${/^[+−]/.test(w.label) ? 'ltr' : 'rtl'}">${w.label}</text>`).join('')}<circle class="hub" cx="100" cy="100" r="13"/></svg></div>
+    `<path class="${w.good ? 'good' : 'bad'}" d="M100 100L${at(i * SLICE, 98)}A98 98 0 0 1 ${at((i + 1) * SLICE, 98)}z"/><text class="${w.good ? 'good' : 'bad'}" transform="rotate(${(i + 0.5) * SLICE} 100 100)" direction="ltr" text-anchor="middle">${w.label.split('|').map((line, j, all) => `<tspan x="100" y="${all.length > 1 ? 24 + j * 16 : 33}">${line}</tspan>`).join('')}</text>`).join('')}<circle class="hub" cx="100" cy="100" r="13"/></svg></div>
     <p class="fate" role="status"></p><button class="btn main wide" data-do="spun" disabled>كمّلوا</button></div>`);
   const wheel = dialog.querySelector('.wheel svg'), turn = `rotate(${360 * 6 - (n + 0.5) * SLICE}deg)`;
-  const land = () => {
+  const stop = () => {
     const fate = dialog.querySelector('.fate');
     if (!fate || fate.textContent) return;
     fate.textContent = WHEEL[n].text;
@@ -332,8 +335,8 @@ function spin([t, , n]) {
     dialog.querySelector('[data-do=spun]').focus();
   };
   wheel.style.transform = turn;
-  if (calm) return land();
-  wheel.animate([{ transform: 'rotate(0deg)' }, { transform: turn }], { duration: 4200, easing: 'cubic-bezier(.12, .7, .1, 1)' }).finished.then(land, land);
+  if (calm) return stop();
+  wheel.animate([{ transform: 'rotate(0deg)' }, { transform: turn }], { duration: 4200, easing: 'cubic-bezier(.12, .7, .1, 1)' }).finished.then(stop, stop);
 }
 dialog.addEventListener('cancel', (e) => { if (dialog.querySelector('.fate')?.textContent === '') e.preventDefault(); });
 
@@ -440,8 +443,10 @@ function announce(old, now) {
   }
   if (old.leader !== now.leader) toast(now.me.leader ? 'صرت الليدر، وأنت تدير اللعبة' : `${now.leader} صار الليدر`);
   const before = old.game?.live?.length ?? 0, live = now.game?.live ?? [];
+  const turned = spins(live).find((a) => !spins(old.game?.live).some((x) => x[0] === a[0]));
+  if (turned && old.game?.log.length === now.game.log.length) wheel = turned;
   if (live.length > before && old.game?.log.length === now.game.log.length) {
-    if (live.at(-1)[1] === 'roulette') wheel = live.at(-1);
+    if (live.at(-1)[1] === 'roulette') wheel ??= live.at(-1);
     else toast(`${now.names[live.at(-1)[0]]} استخدموا «${AIDS[live.at(-1)[1]].name}»`);
   }
   const mine = (v) => v.choosing.some((c) => c.me);
@@ -494,7 +499,7 @@ const actions = {
   quit: askQuit,
   finish: () => { dialog.close(); go('result'); },
   again: () => { state.game = null; go('pick'); },
-  undo: () => { const g = state.game, last = g.log.pop(); g.turn = last.turn; g.live = [...spins(last.aids), ...spins(g.live)]; render(); },
+  undo: () => { const g = state.game, last = g.log.pop(); g.turn = last.turn; g.live = respun(last.aids, g.live); render(); },
   spun: () => { dialog.close(); render(false); },
   pass,
   pause: () => {

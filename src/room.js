@@ -1,5 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
-import { AIDS, FINAL, HELPS, spins, WHEEL } from '../public/aids.js';
+import { AIDS, FINAL, HELPS, respun, spins, WHEEL } from '../public/aids.js';
 import { CATEGORIES, PICK } from '../public/categories.js';
 import { drawGame, remember, stocked } from './bank.js';
 
@@ -167,7 +167,9 @@ export class Room extends DurableObject {
         g.live.splice(i, 1);
         return;
       }
-      g.live.push(aid === 'roulette' ? [team, aid, Math.floor(Math.random() * WHEEL.length)] : [team, aid]);
+      const spun = aid === 'roulette' && WHEEL[Math.floor(Math.random() * WHEEL.length)].id;
+      g.live.push(spun ? [team, aid, spun] : [team, aid]);
+      if (spun === 'skip') Object.assign(g, { turn: 1 - team, live: spins(g.live) });
       if (aid === 'call') this.clock(CALL);
     },
     pause(me, _, leads) {
@@ -197,7 +199,7 @@ export class Room extends DurableObject {
       const g = this.s.game;
       if (!leads || this.s.phase !== 'play' || g.open || !g.log.length) return false;
       const last = g.log.pop();
-      Object.assign(g, { turn: last.turn, live: [...spins(last.aids), ...spins(g.live)] });
+      Object.assign(g, { turn: last.turn, live: respun(last.aids, g.live) });
     },
     finish(me, _, leads) {
       if (!leads || this.s.phase !== 'play' || this.s.game.open) return false;

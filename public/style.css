@@ -351,11 +351,11 @@ button.offline { width: 100%; border: 0; }
 .wheel { position: relative; width: min(68vw, 46dvh, 340px); aspect-ratio: 1; }
 .wheel::before { content: ''; position: absolute; z-index: 1; top: -12px; left: 50%; translate: -50%; border: solid transparent; border-width: 26px 14px 0; border-top-color: var(--ink); }
 .wheel svg { border-radius: 50%; box-shadow: 0 0 0 5px var(--ink); }
-.wheel text { font: 700 15px Alexandria, sans-serif; }
-.wheel path.s0 { fill: var(--wide-saad); } .wheel text.s0 { fill: var(--on-wide-saad); }
-.wheel path.s1 { fill: var(--l600); } .wheel text.s1 { fill: var(--on-l600); }
-.wheel path.s2 { fill: var(--ain); } .wheel text.s2 { fill: var(--on-ain); }
+.wheel text { font: 700 13px Alexandria, sans-serif; }
+.wheel path { stroke: var(--card); stroke-width: 1.5; } .wheel path.good { fill: var(--l200); } .wheel text.good { fill: var(--on-l200); }
+.wheel path.bad { fill: var(--l600); } .wheel text.bad { fill: var(--on-l600); }
 .wheel .hub { fill: var(--ink); }
 .spin .fate { color: var(--ink); min-height: 1.6em; font-size: 22px; font-weight: 700; }
 .spin .wide { width: 100%; }
 @media (max-height: 500px) and (orientation: landscape) { .spin { gap: 8px; } .spin h2 { font-size: 17px; } .wheel { width: 46dvh; } .spin .fate { font-size: 17px; } .spin .btn { min-height: 44px; } }
+.aid[disabled][aria-pressed=true] { opacity: 1; }
