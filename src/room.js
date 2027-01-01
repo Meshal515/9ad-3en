@@ -1,4 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
+import { AIDS, FINAL, HELPS, spins, WHEEL } from '../public/aids.js';
 import { CATEGORIES, PICK } from '../public/categories.js';
 import { drawGame, remember, stocked } from './bank.js';
 
@@ -18,6 +19,7 @@ export class Room extends DurableObject {
     super(ctx, env);
     ctx.blockConcurrencyWhile(async () => {
       this.s = (await ctx.storage.get('room')) ?? null;
+      if (this.s) this.s.helps ??= [0, 1].map(() => ['pit', 'two', 'call']); // a room opened before helps were chosen
     });
   }
 
@@ -26,7 +28,7 @@ export class Room extends DurableObject {
     if (!/^[\w-]{8,40}$/.test(id)) return new Response('bad id', { status: 400 });
     if (!this.s) {
       if (url.searchParams.get('create') !== '1') return this.refuse('ما لقينا غرفة بهالرمز. تأكد منه.');
-      this.s = { group: clean(url.searchParams.get('group'), 6), host: id, phase: 'lobby', players: [], names: [...NAMES], slots: [], stage: null, until: null, game: null };
+      this.s = { group: clean(url.searchParams.get('group'), 6), host: id, phase: 'lobby', players: [], names: [...NAMES], helps: [[], []], slots: [], stage: null, until: null, game: null };
     }
     const known = this.s.players.find((p) => p.id === id);
     if (known) Object.assign(known, { name, away: false });
@@ -102,7 +104,7 @@ export class Room extends DurableObject {
     const categories = this.s.slots.map((x) => x.done), questions = await drawGame(this.s.group, categories, this.env.DB);
     if (!questions) return this.drawSlots();
     for (const p of this.s.players) p.away = false; // missing a pick does not count against anyone now
-    Object.assign(this.s, { phase: 'play', game: { categories, questions, turn: Math.random() < 0.5 ? 0 : 1, log: [], open: null, live: [] } });
+    Object.assign(this.s, { phase: 'play', game: { categories, questions, turn: Math.random() < 0.5 ? 0 : 1, log: [], open: null, live: [], helps: this.s.helps } });
     this.wait(WAIT.idle);
   }
 
@@ -116,8 +118,15 @@ export class Room extends DurableObject {
       if (!leads || this.s.phase !== 'lobby' || ![0, 1].includes(team)) return false;
       this.s.names[team] = clean(name, 18) || NAMES[team];
     },
+    help(me, { team, aid }, leads) {
+      if (this.s.phase !== 'lobby' || ![0, 1].includes(team) || !Object.hasOwn(AIDS, aid) || (!leads && me.team !== team)) return false;
+      const mine = this.s.helps[team], i = mine.indexOf(aid);
+      if (i >= 0) mine.splice(i, 1);
+      else if (mine.length < HELPS) mine.push(aid);
+      else return false;
+    },
     start(me, _, leads) {
-      if (!leads || this.s.phase !== 'lobby' || ![0, 1].every((t) => this.s.players.some((p) => p.team === t))) return false;
+      if (!leads || this.s.phase !== 'lobby' || ![0, 1].every((t) => this.s.players.some((p) => p.team === t) && this.s.helps[t].length === HELPS)) return false;
       this.drawSlots();
     },
     pick(me, { id }) {
@@ -146,18 +155,19 @@ export class Room extends DurableObject {
     },
     // A help is pressed so that everyone sees it is used. Only a player of that team or the leader can.
     aid(me, { aid }, leads) {
-      const g = this.s.game, o = g?.open, before = aid === 'pit' || aid === 'block';
-      if (this.s.phase !== 'play' || (!before && aid !== 'two' && aid !== 'call') || (before ? o : !o || o.revealed)) return false;
+      if (this.s.phase !== 'play' || !Object.hasOwn(AIDS, aid)) return false;
+      const g = this.s.game, o = g.open, before = AIDS[aid].when === 'board';
+      if ((before ? o : !o || o.revealed)) return false;
       const team = before ? g.turn : o.team, mine = (a) => a[0] === team && a[1] === aid;
       if (!leads && me.team !== team) return false;
-      if (g.log.some((l) => l.aids.some(mine))) return false;
+      if ((g.helps && !g.helps[team].includes(aid)) || g.log.some((l) => l.aids.some(mine))) return false;
       const i = g.live.findIndex(mine);
       if (i >= 0) {
-        if (aid === 'call') return false;
+        if (FINAL.has(aid)) return false;
         g.live.splice(i, 1);
         return;
       }
-      g.live.push([team, aid]);
+      g.live.push(aid === 'roulette' ? [team, aid, Math.floor(Math.random() * WHEEL.length)] : [team, aid]);
       if (aid === 'call') this.clock(CALL);
     },
     pause(me, _, leads) {
@@ -186,7 +196,8 @@ export class Room extends DurableObject {
     undo(me, _, leads) {
       const g = this.s.game;
       if (!leads || this.s.phase !== 'play' || g.open || !g.log.length) return false;
-      Object.assign(g, { turn: g.log.pop().turn, live: [] });
+      const last = g.log.pop();
+      Object.assign(g, { turn: last.turn, live: [...spins(last.aids), ...spins(g.live)] });
     },
     finish(me, _, leads) {
       if (!leads || this.s.phase !== 'play' || this.s.game.open) return false;
@@ -257,13 +268,13 @@ export class Room extends DurableObject {
     return {
       me: { team: me.team, leader: leader === id, away: me.away },
       leader: s.players.find((p) => p.id === leader).name,
-      phase: s.phase, stage: s.stage, names: s.names, group: s.group,
+      phase: s.phase, stage: s.stage, names: s.names, helps: s.helps, group: s.group,
       wait: s.phase === 'pick' && s.until ? Math.max(0, s.until - Date.now()) : null,
       players: s.players.map((p, i) => ({ key: i, name: p.name, team: p.team, me: p.id === id, leader: p.id === leader, online: this.online(p.id), away: p.away })),
       picks: s.slots.filter((x) => x.done).map((x) => ({ id: x.done, team: x.team })),
       choosing: s.phase === 'pick' ? s.slots.filter((x) => !x.done).map((x) => ({ team: x.team, me: x.id === id, name: s.players.find((p) => p.id === x.id).name })) : [],
       game: g && {
-        categories: g.categories, turn: g.turn, log: g.log, live: g.live,
+        categories: g.categories, turn: g.turn, log: g.log, live: g.live, helps: g.helps,
         questions: g.questions.map(({ id: q, category, level, question, answer, image, proof }) => {
           const open = o?.id === q;
           return { id: q, category, level, ...(open || done.has(q) ? { question, image } : {}), ...((open && o.revealed) || done.has(q) ? { answer, proof } : {}) };

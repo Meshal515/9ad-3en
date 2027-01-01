@@ -307,7 +307,7 @@ button.offline { width: 100%; border: 0; }
 .fan figure:nth-child(7), .fan figure:nth-child(8) { display: none; }
 .lifts { padding: clamp(36px, 6vh, 72px) var(--edge) clamp(40px, 8vh, 90px); text-align: center; }
 .lifts h2 { font-size: clamp(24px, 2.6vw, 42px); } .lifts > p { color: var(--muted); font-size: clamp(16px, 1.3vw, 21px); }
-.lifts ul { list-style: none; padding: 0; margin-top: 32px; display: grid; grid-template-columns: repeat(4, 1fr); gap: clamp(20px, 3vw, 48px); }
+.lifts ul { list-style: none; padding: 0; max-width: 1200px; margin: 32px auto 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: clamp(20px, 3vw, 48px); }
 .lifts li > svg { width: 64px; height: 64px; padding: 14px; margin: 0 auto 12px; border-radius: 50%; background: var(--wide-saad); color: var(--on-wide-saad); }
 .lifts li:nth-child(even) > svg { background: var(--wide-ain); color: var(--on-wide-ain); }
 .lifts h3 { font-size: clamp(18px, 1.5vw, 24px); } .lifts li p { color: var(--muted); font-size: clamp(15px, 1.1vw, 18px); line-height: 1.6; max-width: 30ch; margin-inline: auto; }
@@ -333,4 +333,29 @@ button.offline { width: 100%; border: 0; }
 @media (max-width: 640px) and (orientation: portrait) { .ways { grid-template-columns: 1fr; } .way { padding: 20px; gap: 10px; } }
 @media (prefers-reduced-motion: reduce) { .way, .btn { transition: none; } }
 .setup .side { align-content: center; justify-content: center; gap: clamp(14px, 3vh, 30px); }
-.setup .side > .glyph { height: clamp(80px, 22vh, 220px); }
+.setup .side > .glyph { height: clamp(44px, 11vh, 110px); }
+
+/* Choosing three helps */
+.choose { width: min(100%, 620px); display: grid; gap: 12px; justify-items: center; }
+.choose > p { font-size: clamp(14px, 1.1vw, 18px); }
+.choose > div { width: 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.help { min-height: 52px; display: flex; align-items: center; justify-content: center; gap: 9px; padding: 8px 10px; border-radius: 14px; box-shadow: inset 0 0 0 2px currentColor; font-weight: 600; font-size: clamp(14px, 1.1vw, 19px); line-height: 1.3; transition: background .15s, color .15s; }
+.help svg { flex: none; width: 24px; height: 24px; }
+.help[aria-pressed=true] { background: var(--on); color: var(--team); box-shadow: none; }
+.help[disabled] { opacity: .45; cursor: default; } .help[disabled][aria-pressed=true] { opacity: 1; }
+@media (max-width: 1100px) { .choose > div { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .choose > div { grid-template-columns: 1fr; gap: 8px; } .help { min-height: 44px; } .side ul { flex: none; } }
+@media (max-height: 500px) and (orientation: landscape) { .setup .side { padding-block: 8px; gap: 6px; } .setup .side > .glyph { display: none; } .help { min-height: 38px; padding: 4px 8px; font-size: 13px; } .choose { gap: 4px; } .choose > div { gap: 6px; grid-template-columns: repeat(3, minmax(0, 1fr)); } .help svg { width: 18px; height: 18px; } }
+/* The wheel */
+.spin { display: grid; gap: 18px; justify-items: center; text-align: center; }
+.wheel { position: relative; width: min(68vw, 46dvh, 340px); aspect-ratio: 1; }
+.wheel::before { content: ''; position: absolute; z-index: 1; top: -12px; left: 50%; translate: -50%; border: solid transparent; border-width: 26px 14px 0; border-top-color: var(--ink); }
+.wheel svg { border-radius: 50%; box-shadow: 0 0 0 5px var(--ink); }
+.wheel text { font: 700 15px Alexandria, sans-serif; }
+.wheel path.s0 { fill: var(--wide-saad); } .wheel text.s0 { fill: var(--on-wide-saad); }
+.wheel path.s1 { fill: var(--l600); } .wheel text.s1 { fill: var(--on-l600); }
+.wheel path.s2 { fill: var(--ain); } .wheel text.s2 { fill: var(--on-ain); }
+.wheel .hub { fill: var(--ink); }
+.spin .fate { color: var(--ink); min-height: 1.6em; font-size: 22px; font-weight: 700; }
+.spin .wide { width: 100%; }
+@media (max-height: 500px) and (orientation: landscape) { .spin { gap: 8px; } .spin h2 { font-size: 17px; } .wheel { width: 46dvh; } .spin .fate { font-size: 17px; } .spin .btn { min-height: 44px; } }

@@ -1,4 +1,5 @@
 import { CATEGORIES, LEVELS, PICK, SECTIONS } from './categories.js';
+import { AIDS, FINAL, HELPS, spins, WHEEL } from './aids.js';
 import { LOGO, MARKS, UI } from './icons.js';
 import { PHOTOS } from './photos.js';
 import { join, player, ROOM } from './online.js';
@@ -20,7 +21,7 @@ const newCode = () => {
   return [...crypto.getRandomValues(new Uint8Array(6))].map((n) => abc[n % 32]).join('');
 };
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) ?? {}; } catch { return {}; } };
-let state = { group: newCode(), names: [...DEFAULT_NAMES], screen: 'home', picks: [], game: null, ...load() };
+let state = { group: newCode(), names: [...DEFAULT_NAMES], screen: 'home', picks: [], helps: [[], []], game: null, ...load() };
 // A pick saved before the categories changed may no longer exist.
 state.picks = state.picks.filter((p) => catalog[p.id]);
 if (state.game?.categories.some((id) => !catalog[id])) Object.assign(state, { game: null, screen: 'home' });
@@ -35,21 +36,20 @@ async function api(path, body) {
 }
 
 /* ---------- screens ---------- */
-// Each team gets each help once. `when` is where it can be used.
-const AIDS = {
-  pit: { name: 'الحفرة', when: 'board', hint: 'استخدموها قبل اختيار السؤال: إذا جاوبتوا صح، تنخصم نقاطه من الفريق الثاني.' },
-  block: { name: 'بلوك', when: 'board', hint: 'استخدموها قبل اختيار السؤال، وقولوا اسم لاعب من الفريق الثاني ما يجاوب عليه.' },
-  two: { name: 'جاوب جوابين', when: 'question', hint: 'لكم جوابين، ويكفي واحد صح.' },
-  call: { name: 'اتصال بصديق', when: 'question', hint: 'دقيقة كاملة تكلمون فيها أي أحد.' },
-};
+// Each team chooses three helps and uses each once. Games saved before that had these four.
+const helps = (t) => state.game.helps?.[t] ?? ['pit', 'block', 'two', 'call'];
+const aidButtons = (t, when) => (mayHelp(t) ? helps(t).filter((a) => AIDS[a].when === when).map((a) => aidButton(t, a)).join('') : '');
+// Six helps to choose from, with the team's choice pressed in.
+const chooser = (t, chosen, may = true) => `<div class="choose" role="group" aria-label="وسائل المساعدة"><p>${chosen.length < HELPS ? `وسائل المساعدة، اختاروا ${HELPS}` : 'وسائل المساعدة جاهزة'}</p><div>${Object.entries(AIDS).map(([id, x]) =>
+  `<button class="help" data-help="${id}" data-team="${t}" aria-pressed="${chosen.includes(id)}" title="${x.hint}" ${may && (chosen.includes(id) || chosen.length < HELPS) ? '' : 'disabled'}>${UI[id]}<span>${x.name}</span></button>`).join('')}</div></div>`;
 const used = (t, aid) => state.game.log.some((l) => l.aids?.some((a) => a[0] === t && a[1] === aid)) || state.game.live?.some((a) => a[0] === t && a[1] === aid);
 const aidButton = (t, aid) => {
   const active = state.game.live?.some((a) => a[0] === t && a[1] === aid);
   return `<button class="aid" data-aid="${aid}" aria-pressed="${Boolean(active)}" title="${AIDS[aid].hint}" ${used(t, aid) && !active ? 'disabled' : ''}>${UI[aid]}<span>${AIDS[aid].name}</span></button>`;
 };
 // Helps taken before the question was opened stay visible to both teams while it is up.
-const notes = () => (state.game.live ?? []).filter((a) => AIDS[a[1]].when === 'board').map(([t, aid]) =>
-  `<span class="aid note">${UI[aid]}<span>${aid === 'pit' ? 'الحفرة مفعّلة' : `بلوك على لاعب من ${esc(state.names[1 - t])}`}</span></span>`).join('');
+const notes = () => (state.game.live ?? []).filter((a) => AIDS[a[1]].when === 'board' && a[1] !== 'roulette').map(([t, aid]) =>
+  `<span class="aid note">${UI[aid]}<span>${aid === 'pit' ? 'الحفرة مفعّلة' : aid === 'double' ? 'النقاط دبل' : `بلوك على لاعب من ${esc(state.names[1 - t])}`}</span></span>`).join('');
 const half = (t, inner) => `<section class="half ${TEAM[t]}" data-half="${t}">${inner}</section>`;
 
 const screens = {
@@ -57,15 +57,15 @@ const screens = {
     <section class="hero"><div class="fan" aria-hidden="true">${SHOWN.map((id, i) => `<figure style="--i:${i}"><span class="art">${photo(id)}</span><figcaption dir="auto">${catalog[id].name}</figcaption></figure>`).join('')}</div>
       <div class="pitch"><h1 tabindex="-1">${LOGO}</h1><p>ست فئات، 36 سؤال، وفريق واحد يفوز.</p>
       <div class="acts"><button class="btn start" data-do="create">إنشاء لعبة</button>${state.game ? '<button class="btn ghost" data-do="resume">كمّل لعبتكم</button>' : '<button class="btn ghost" data-do="online">عندي رمز غرفة</button>'}</div></div></section>
-    <section class="lifts"><h2>وسائل المساعدة</h2><p>أربع وسائل لكل فريق، وكل وحدة تنستخدم مرة.</p><ul>${Object.entries(AIDS).map(([id, x]) => `<li>${UI[id]}<h3>${x.name}</h3><p>${x.hint}</p></li>`).join('')}</ul></section></div>`,
+    <section class="lifts"><h2>وسائل المساعدة</h2><p>ست وسائل، كل فريق يختار منها ثلاث ويستخدم كل وحدة مرة.</p><ul>${Object.entries(AIDS).map(([id, x]) => `<li>${UI[id]}<h3>${x.name}</h3><p>${x.hint}</p></li>`).join('')}</ul></section></div>`,
 
   create: () => `<div class="screen"><header class="head"><h1 tabindex="-1">كيف بتلعبون؟</h1><button class="round" data-do="home" aria-label="رجوع للبداية">${UI.close}</button></header>
     <div class="ways"><button class="way saad" data-do="setup">${UI.tv}<strong>على شاشة وحدة</strong><span>كلكم بنفس المكان، واللعبة على تلفزيون أو لابتوب أو جوال واحد.</span></button>
     <button class="way ain" data-do="online">${UI.phones}<strong>أونلاين</strong><span>كل واحد من جهازه. سوّوا غرفة وأرسلوا رابطها، وتكلموا بالديسكورد.</span></button></div></div>`,
 
-  setup: () => `<div class="screen"><header class="head"><div><h1 tabindex="-1">سمّوا الفريقين</h1><p class="turn">بعدها كل فريق يختار ثلاث فئات.</p></div><button class="round" data-do="create" aria-label="رجوع">${UI.close}</button></header>
-    <div class="teams setup">${[0, 1].map((t) => `<section class="side ${TEAM[t]}">${MARKS[t]}<label class="naming"><span>${UI.pen}اسم الفريق</span><input class="name" data-name="${t}" maxlength="18" autocomplete="off" enterkeyhint="done" placeholder="${DEFAULT_NAMES[t]}" value="${esc(state.names[t])}"></label></section>`).join('')}</div>
-    <footer class="bar"><button class="btn" data-do="code">رمز الجمعة <b dir="ltr">${state.group}</b></button><button class="btn main" data-do="pick">اختاروا الفئات</button></footer></div>`,
+  setup: () => `<div class="screen"><header class="head"><div><h1 tabindex="-1">سمّوا الفريقين</h1><p class="turn">وكل فريق يختار ثلاث وسائل مساعدة.</p></div><button class="round" data-do="create" aria-label="رجوع">${UI.close}</button></header>
+    <div class="teams setup">${[0, 1].map((t) => `<section class="side ${TEAM[t]}">${MARKS[t]}<label class="naming"><span>${UI.pen}اسم الفريق</span><input class="name" data-name="${t}" maxlength="18" autocomplete="off" enterkeyhint="done" placeholder="${DEFAULT_NAMES[t]}" value="${esc(state.names[t])}"></label>${chooser(t, state.helps[t])}</section>`).join('')}</div>
+    <footer class="bar"><button class="btn" data-do="code">رمز الجمعة <b dir="ltr">${state.group}</b></button><button class="btn main" data-do="pick" ${state.helps.every((h) => h.length === HELPS) ? '' : 'disabled'}>اختاروا الفئات</button></footer></div>`,
 
   online: () => `<div class="screen"><header class="head"><div><h1 tabindex="-1">أونلاين</h1><p class="turn">نفس اللعبة، والكل يشوف نفس الشاشة. تكلموا بالديسكورد.</p></div><button class="round" data-do="home" aria-label="رجوع للبداية">${UI.close}</button></header>
     <form class="panel" data-form="room"><label>اسمك<input name="player" maxlength="16" autocomplete="nickname" required value="${esc(player.name)}"></label>
@@ -78,8 +78,9 @@ const screens = {
       const mine = view.me.team === t, leads = view.me.leader;
       return `<section class="side ${TEAM[t]}">${MARKS[t]}${leads ? `<label class="naming"><span>${UI.pen}اسم الفريق</span><input class="name" data-team-name="${t}" data-key="team-${t}" maxlength="18" autocomplete="off" enterkeyhint="done" value="${esc(state.names[t])}"></label>` : `<h2>${esc(state.names[t])}</h2>`}
       <p>${view.players.filter((p) => p.team === t && p.online).length} متصلين</p><ul>${view.players.filter((p) => p.team === t).map((p) => `<li class="${p.online && !p.away ? '' : 'away'}">${p.leader ? UI.crown : ''}<span>${esc(p.name)}</span>${p.me ? '<small>أنت</small>' : p.online ? (p.away ? '<small>بعيد</small>' : '') : '<small>طلع</small>'}</li>`).join('')}</ul>
+      ${chooser(t, view.helps[t], mine || leads)}
       ${mine ? '' : `<button class="btn" data-net="team" data-team="${t}">ادخل هالفريق</button>`}</section>`;
-    }).join('')}</div><footer class="bar"><button class="btn" data-do="leave">اطلع من الغرفة</button>${view.me.leader ? `<button class="btn main" data-net="start" ${[0, 1].every((t) => view.players.some((p) => p.team === t)) ? '' : 'disabled'}>ابدأ</button>` : `<p class="whose">${esc(view.leader)} يبدأ اللعبة</p>`}</footer></div>`,
+    }).join('')}</div><footer class="bar"><button class="btn" data-do="leave">اطلع من الغرفة</button>${view.me.leader ? `<button class="btn main" data-net="start" ${[0, 1].every((t) => view.players.some((p) => p.team === t) && view.helps[t].length === HELPS) ? '' : 'disabled'}>ابدأ</button>` : `<p class="whose">${esc(view.leader)} يبدأ اللعبة</p>`}</footer></div>`,
 
   pick: () => `<div class="screen"><header class="head"><div><h1 tabindex="-1">كل فريق يختار 3 فئات</h1><p class="turn" id="turn" aria-live="polite"></p>${badge()}</div>
     <button class="round" data-do="${net ? 'leave' : 'setup'}" aria-label="${net ? 'اطلع من الغرفة' : 'رجوع'}">${UI.close}</button></header>
@@ -91,9 +92,9 @@ const screens = {
   board: () => {
     const g = state.game;
     return `<div class="screen"><h1 class="sr" tabindex="-1">لوحة الأسئلة، الدور على ${esc(state.names[g.turn])}</h1>
-    <header class="scores">${[0, 1].map((t) => `<div class="score ${TEAM[t]} ${g.turn === t ? 'on' : ''}">${MARKS[t]}<div><span>${esc(state.names[t])}</span><b dir="ltr">${scores()[t]}</b></div><p class="left" aria-label="وسائل المساعدة الباقية">${Object.keys(AIDS).map((a) => `<i class="${used(t, a) ? 'gone' : ''}" title="${AIDS[a].name}">${UI[a]}</i>`).join('')}</p></div>`).join('')}</header>
+    <header class="scores">${[0, 1].map((t) => `<div class="score ${TEAM[t]} ${g.turn === t ? 'on' : ''}">${MARKS[t]}<div><span>${esc(state.names[t])}</span><b dir="ltr">${scores()[t]}</b></div><p class="left" aria-label="وسائل المساعدة الباقية">${helps(t).map((a) => `<i class="${used(t, a) ? 'gone' : ''}" title="${AIDS[a].name}">${UI[a]}</i>`).join('')}</p></div>`).join('')}</header>
     <div class="board">${g.categories.map((id) => `<section class="col"><h2><span class="art">${photo(id)}</span><span class="label" dir="auto">${catalog[id].name}</span></h2><div class="grid">${tiles(id)}</div></section>`).join('')}</div>
-    ${net ? `<div class="strip">${badge()}${led()}</div>` : ''}<footer class="tools">${mayHelp(g.turn) ? aidButton(g.turn, 'pit') + aidButton(g.turn, 'block') : ''}${g.log.length && runs() ? `<button class="btn icon" data-do="undo">${UI.undo}تراجع عن آخر سؤال</button>` : ''}<button class="btn" data-do="settings">الضبط</button>${runs() ? '<button class="btn" data-do="quit">إنهاء اللعبة</button>' : ''}${net ? '<button class="btn" data-do="leave">اطلع من الغرفة</button>' : ''}</footer></div>`;
+    ${net ? `<div class="strip">${badge()}${led()}</div>` : ''}<footer class="tools">${aidButtons(g.turn, 'board')}${g.log.length && runs() ? `<button class="btn icon" data-do="undo">${UI.undo}تراجع عن آخر سؤال</button>` : ''}<button class="btn" data-do="settings">الضبط</button>${runs() ? '<button class="btn" data-do="quit">إنهاء اللعبة</button>' : ''}${net ? '<button class="btn" data-do="leave">اطلع من الغرفة</button>' : ''}</footer></div>`;
   },
 
   question: () => {
@@ -106,7 +107,7 @@ const screens = {
       return `<div class="screen">${head}</header><div class="qbody open ${figure && 'with-shot'}">${figure}<div class="text"><h1 tabindex="-1">${wording(q)}</h1><p class="answer" dir="auto">${esc(q.answer)}</p></div></div>
       <footer class="who">${runs() ? '<p>مين جاوب صح؟</p>' : led('يحدد مين جاوب صح')}<div class="acts" ${runs() ? '' : 'hidden'}>${[0, 1].map((i) => `<button class="btn team ${TEAM[i]}" data-win="${i}">${esc(state.names[i])}</button>`).join('')}<button class="btn" data-win="-1">محد</button></div></footer></div>`;
     return `<div class="screen ${TEAM[t]}"><div class="meter"><i id="meter"></i></div>${head}<div class="clock" id="clock" role="timer" aria-label="الثواني المتبقية"></div></header>
-      <div class="qbody ${figure && 'with-shot'}">${figure}<div class="text"><h1 tabindex="-1">${wording(q)}</h1><div class="aids">${notes()}${mayHelp(t) ? aidButton(t, 'two') + aidButton(t, 'call') : ''}</div></div></div>
+      <div class="qbody ${figure && 'with-shot'}">${figure}<div class="text"><h1 tabindex="-1">${wording(q)}</h1><div class="aids">${notes()}${aidButtons(t, 'question')}</div></div></div>
       <footer class="acts qacts">${runs() ? '' : led()}<div class="acts" ${runs() ? '' : 'hidden'}><button class="btn icon" data-do="pause">${open.paused ? `${UI.play}كمّل الوقت` : `${UI.pause}وقّف الوقت`}</button>
       ${open.phase === 0 ? `<button class="btn" data-do="pass">حوّل إلى ${esc(state.names[1 - t])}</button>` : ''}<button class="btn main" data-do="reveal">أظهر الإجابة</button></div></footer></div>`;
   },
@@ -143,10 +144,11 @@ const broken = new Set(); // helping pictures that failed to load
 const EMOJI = /(?:(?:\p{Extended_Pictographic}|[0-9]\uFE0F?\u20E3)[\uFE0F\u200D\u{1F3FB}-\u{1F3FF}]*\s*)+/gu;
 const wording = (q) => esc(q.question).replace(EMOJI, (run) => `<span class="emoji">${run.trim()}</span> `);
 const question = (id) => state.game.questions.find((q) => q.id === id);
-const scores = () => state.game.log.reduce((s, l) => {
+const scores = () => [...state.game.log, { win: -1, aids: state.game.live }].reduce((s, l) => {
+  for (const [t, , n] of spins(l.aids)) { s[t] += WHEEL[n].us; s[1 - t] += WHEEL[n].them; }
   if (l.win < 0) return s;
   const points = question(l.id).level;
-  s[l.win] += points;
+  s[l.win] += l.aids?.some((a) => a[0] === l.win && a[1] === 'double') ? points * 2 : points;
   if (l.aids?.some((a) => a[0] === l.win && a[1] === 'pit')) s[1 - l.win] -= points;
   return s;
 }, [0, 0]);
@@ -232,7 +234,7 @@ async function start(button) {
   try {
     const categories = state.picks.map((p) => p.id);
     const { questions } = await api('/api/games', { group: state.group, categories });
-    state.game = { categories, questions, turn: 0, log: [], open: null, live: [] };
+    state.game = { categories, questions, turn: 0, log: [], open: null, live: [], helps: state.helps.map((h) => [...h]) };
     state.picks = [];
     // Fetch the pictures now, so each one is ready when its question opens.
     for (const q of questions) for (const p of [q.image, q.proof]) if (p) new Image().src = p.url;
@@ -280,6 +282,15 @@ function award(win) {
   go(g.log.length === g.questions.length ? 'result' : 'board');
 }
 
+function takeHelp(team, aid) {
+  if (net) return net.send('help', { team, aid });
+  const mine = state.helps[team], i = mine.indexOf(aid);
+  if (i >= 0) mine.splice(i, 1);
+  else if (mine.length < HELPS) mine.push(aid);
+  render(false);
+  app.querySelector(`[data-help=${aid}][data-team="${team}"]`)?.focus();
+}
+
 // Pressing a help again before it matters takes it back; a call has already started its minute.
 function useAid(aid) {
   if (net) return net.send('aid', { aid });
@@ -287,8 +298,12 @@ function useAid(aid) {
   g.live ??= [];
   const i = g.live.findIndex((a) => a[0] === t && a[1] === aid);
   if (i >= 0) {
-    if (aid === 'call') return;
+    if (FINAL.has(aid)) return;
     g.live.splice(i, 1);
+  } else if (aid === 'roulette') {
+    g.live.push([t, aid, Math.floor(Math.random() * WHEEL.length)]);
+    save();
+    return spin(g.live.at(-1));
   } else {
     g.live.push([t, aid]);
     if (aid === 'call') {
@@ -299,6 +314,28 @@ function useAid(aid) {
   render(false);
   app.querySelector(`[data-aid=${aid}]`)?.focus();
 }
+
+/* ---------- the wheel ---------- */
+const SLICE = 360 / WHEEL.length;
+const at = (deg, r) => `${(100 + r * Math.sin((deg * Math.PI) / 180)).toFixed(2)} ${(100 - r * Math.cos((deg * Math.PI) / 180)).toFixed(2)}`;
+function spin([t, , n]) {
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  ask(`<div class="spin"><h2>${esc(state.names[t])} يدوّرون العجلة</h2><div class="wheel"><svg viewBox="0 0 200 200" aria-hidden="true">${WHEEL.map((w, i) =>
+    `<path class="s${i % 3}" d="M100 100L${at(i * SLICE, 98)}A98 98 0 0 1 ${at((i + 1) * SLICE, 98)}z"/><text class="s${i % 3}" transform="rotate(${(i + 0.5) * SLICE} 100 100)" x="100" y="38" text-anchor="middle" direction="${/^[+−]/.test(w.label) ? 'ltr' : 'rtl'}">${w.label}</text>`).join('')}<circle class="hub" cx="100" cy="100" r="13"/></svg></div>
+    <p class="fate" role="status"></p><button class="btn main wide" data-do="spun" disabled>كمّلوا</button></div>`);
+  const wheel = dialog.querySelector('.wheel svg'), turn = `rotate(${360 * 6 - (n + 0.5) * SLICE}deg)`;
+  const land = () => {
+    const fate = dialog.querySelector('.fate');
+    if (!fate || fate.textContent) return;
+    fate.textContent = WHEEL[n].text;
+    dialog.querySelector('[data-do=spun]').disabled = false;
+    dialog.querySelector('[data-do=spun]').focus();
+  };
+  wheel.style.transform = turn;
+  if (calm) return land();
+  wheel.animate([{ transform: 'rotate(0deg)' }, { transform: turn }], { duration: 4200, easing: 'cubic-bezier(.12, .7, .1, 1)' }).finished.then(land, land);
+}
+dialog.addEventListener('cancel', (e) => { if (dialog.querySelector('.fate')?.textContent === '') e.preventDefault(); });
 
 /* ---------- dialogs ---------- */
 function ask(html) { dialog.innerHTML = html; if (!dialog.open) dialog.showModal(); }
@@ -386,11 +423,13 @@ function enter(code) {
       if (state.game?.open) setClock();
       const moved = before !== state.screen || asked !== state.game?.open?.id || shown !== state.game?.open?.revealed;
       redraw(moved);
+      if (wheel) { spin(wheel); wheel = null; }
     },
   });
   history.replaceState(null, '', `?room=${net.code}`);
 }
 // Small notices about what changed in the room, so nobody has to ask.
+let wheel = null; // a spin that just came in, shown once the page is drawn
 function announce(old, now) {
   if (!old) return;
   const was = new Map(old.players.map((p) => [p.key, p]));
@@ -401,7 +440,10 @@ function announce(old, now) {
   }
   if (old.leader !== now.leader) toast(now.me.leader ? 'صرت الليدر، وأنت تدير اللعبة' : `${now.leader} صار الليدر`);
   const before = old.game?.live?.length ?? 0, live = now.game?.live ?? [];
-  if (live.length > before) toast(`${now.names[live.at(-1)[0]]} استخدموا «${AIDS[live.at(-1)[1]].name}»`);
+  if (live.length > before && old.game?.log.length === now.game.log.length) {
+    if (live.at(-1)[1] === 'roulette') wheel = live.at(-1);
+    else toast(`${now.names[live.at(-1)[0]]} استخدموا «${AIDS[live.at(-1)[1]].name}»`);
+  }
   const mine = (v) => v.choosing.some((c) => c.me);
   if (mine(now) && !mine(old)) { toast('دورك: اختر فئة لفريقك'); navigator.vibrate?.(180); }
 }
@@ -452,7 +494,8 @@ const actions = {
   quit: askQuit,
   finish: () => { dialog.close(); go('result'); },
   again: () => { state.game = null; go('pick'); },
-  undo: () => { state.game.turn = state.game.log.pop().turn; state.game.live = []; render(); },
+  undo: () => { const g = state.game, last = g.log.pop(); g.turn = last.turn; g.live = [...spins(last.aids), ...spins(g.live)]; render(); },
+  spun: () => { dialog.close(); render(false); },
   pass,
   pause: () => {
     const { open } = state.game;
@@ -466,8 +509,9 @@ const actions = {
 document.addEventListener('click', (e) => {
   const el = e.target.closest('button');
   if (!el || el.disabled) return;
-  const { do: action, cat, q, win, look: kind, value, aid } = el.dataset;
+  const { do: action, cat, q, win, look: kind, value, aid, help } = el.dataset;
   if (aid) return useAid(aid);
+  if (help) return takeHelp(Number(el.dataset.team), help);
   if (kind) {
     window.look.set({ [kind]: value });
     if (kind === 'turn') turnScreen(value);

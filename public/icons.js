@@ -6,6 +6,8 @@ export const UI = {
   share: svg('<path stroke-width="3.5" d="M24 30V6M15 14l9-9 9 9M10 24v16h28V24"/>'),
   check: svg('<path stroke-width="4" d="m9 25 10 10 20-22"/>'),
   pen: svg('<path stroke-width="3.5" d="M30 9l9 9-21 21-11 2 2-11zM25 14l9 9"/>'),
+  double: svg('<path stroke-width="4" d="m6 18 13 14M19 18 6 32"/><path stroke-width="4" d="M28 19c0-9 14-9 14 0 0 6-8 9-14 15h15"/>'),
+  roulette: svg('<circle stroke-width="3.5" cx="24" cy="26" r="17"/><path stroke-width="3" d="M24 9v34M9 18l30 17M39 18 9 35"/><path fill="currentColor" d="M20 2h8l-4 7z"/>'),
   two: svg('<path stroke-width="3.5" d="M18 6h20a4 4 0 0 1 4 4v14a4 4 0 0 1-4 4h-2"/><path stroke-width="3.5" d="M10 16h18a4 4 0 0 1 4 4v12a4 4 0 0 1-4 4H18l-8 7v-7a4 4 0 0 1-4-4V20a4 4 0 0 1 4-4z"/>'),
   call: svg('<path stroke-width="3.5" d="M14 6l6 1 3 9-5 4c2 5 5 8 10 10l4-5 9 3 1 6c0 5-4 8-8 8C19 41 7 29 6 14c0-4 3-8 8-8z"/>'),
   block: svg('<circle stroke-width="3.5" cx="24" cy="24" r="18"/><path stroke-width="3.5" d="m11.5 11.5 25 25"/>'),
