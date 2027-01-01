@@ -8,7 +8,7 @@ const WAIT = { pick: 60, leader: 30, start: 5, idle: 180 }; // seconds before a 
 const EACH = PICK / 2;
 const IDLE = 6 * 60 * 60 * 1000;
 const IDS = new Set(CATEGORIES.map((c) => c.id));
-const NAMES = ['فريق صاد', 'فريق عين'];
+const NAMES = ['الفريق الأول', 'الفريق الثاني'];
 const clean = (text, max) => String(text ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
 
 // Keeps every device in a room on the same screen. Whoever made the room leads it

@@ -1,5 +1,5 @@
 import { CATEGORIES, LEVELS, PICK, SECTIONS } from './categories.js';
-import { UI, LETTERS } from './icons.js';
+import { LOGO, MARKS, UI } from './icons.js';
 import { PHOTOS } from './photos.js';
 import { join, player, ROOM } from './online.js';
 
@@ -8,12 +8,12 @@ const dialog = document.getElementById('dialog');
 const CALL = 60; // seconds for calling a friend
 const TIMES = [60, 30]; // the team whose turn it is, then the other team
 const TEAM = ['saad', 'ain'];
-const DEFAULT_NAMES = ['فريق صاد', 'فريق عين'];
+const DEFAULT_NAMES = ['الفريق الأول', 'الفريق الثاني'];
+const SHOWN = ['football', 'anime', 'cars', 'stranger', 'potter', 'food', 'landmarks', 'gta']; // categories pictured on the home page
 const KEY = 'sad-ain';
 const CODE = /^[A-HJ-NP-Z2-9]{6}$/;
 const catalog = Object.fromEntries(CATEGORIES.map((c) => [c.id, c]));
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-const glyph = (t) => (t ? LETTERS[1].replace('glyph', 'glyph ain-glyph') : LETTERS[0]);
 
 const newCode = () => {
   const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -50,14 +50,22 @@ const aidButton = (t, aid) => {
 // Helps taken before the question was opened stay visible to both teams while it is up.
 const notes = () => (state.game.live ?? []).filter((a) => AIDS[a[1]].when === 'board').map(([t, aid]) =>
   `<span class="aid note">${UI[aid]}<span>${aid === 'pit' ? 'الحفرة مفعّلة' : `بلوك على لاعب من ${esc(state.names[1 - t])}`}</span></span>`).join('');
-const half = (t, inner) => `<section class="half ${TEAM[t]}" data-half="${t}">${glyph(t)}${inner}</section>`;
+const half = (t, inner) => `<section class="half ${TEAM[t]}" data-half="${t}">${inner}</section>`;
 
 const screens = {
-  home: () => `<div class="screen"><div class="halves"><h1 class="wordmark" tabindex="-1">صعصعة<span class="sr">، لعبة أسئلة لفريقين</span></h1>
-    ${[0, 1].map((t) => half(t, `<label class="naming"><span>${UI.pen}اسم الفريق ${t ? 'الثاني' : 'الأول'}</span><input class="name" data-name="${t}" maxlength="18" autocomplete="off" enterkeyhint="done" placeholder="${DEFAULT_NAMES[t]}" value="${esc(state.names[t])}"></label>`)).join('')}
-    <div class="dock"><div class="acts"><button class="btn" data-do="pick">اختاروا الفئات</button><button class="btn" data-do="online">أونلاين</button></div>
-    <button class="code" data-do="code">رمز الجمعة <b dir="ltr">${state.group}</b></button></div>
-    <button class="round gear" data-do="settings" aria-label="الضبط">${UI.gear}</button></div></div>`,
+  home: () => `<div class="screen landing"><header class="top"><span class="brand">${LOGO}</span><button class="round" data-do="settings" aria-label="الضبط">${UI.gear}</button></header>
+    <section class="hero"><div class="fan" aria-hidden="true">${SHOWN.map((id, i) => `<figure style="--i:${i}"><span class="art">${photo(id)}</span><figcaption dir="auto">${catalog[id].name}</figcaption></figure>`).join('')}</div>
+      <div class="pitch"><h1 tabindex="-1">${LOGO}</h1><p>ست فئات، 36 سؤال، وفريق واحد يفوز.</p>
+      <div class="acts"><button class="btn start" data-do="create">إنشاء لعبة</button>${state.game ? '<button class="btn ghost" data-do="resume">كمّل لعبتكم</button>' : '<button class="btn ghost" data-do="online">عندي رمز غرفة</button>'}</div></div></section>
+    <section class="lifts"><h2>وسائل المساعدة</h2><p>أربع وسائل لكل فريق، وكل وحدة تنستخدم مرة.</p><ul>${Object.entries(AIDS).map(([id, x]) => `<li>${UI[id]}<h3>${x.name}</h3><p>${x.hint}</p></li>`).join('')}</ul></section></div>`,
+
+  create: () => `<div class="screen"><header class="head"><h1 tabindex="-1">كيف بتلعبون؟</h1><button class="round" data-do="home" aria-label="رجوع للبداية">${UI.close}</button></header>
+    <div class="ways"><button class="way saad" data-do="setup">${UI.tv}<strong>على شاشة وحدة</strong><span>كلكم بنفس المكان، واللعبة على تلفزيون أو لابتوب أو جوال واحد.</span></button>
+    <button class="way ain" data-do="online">${UI.phones}<strong>أونلاين</strong><span>كل واحد من جهازه. سوّوا غرفة وأرسلوا رابطها، وتكلموا بالديسكورد.</span></button></div></div>`,
+
+  setup: () => `<div class="screen"><header class="head"><div><h1 tabindex="-1">سمّوا الفريقين</h1><p class="turn">بعدها كل فريق يختار ثلاث فئات.</p></div><button class="round" data-do="create" aria-label="رجوع">${UI.close}</button></header>
+    <div class="teams setup">${[0, 1].map((t) => `<section class="side ${TEAM[t]}">${MARKS[t]}<label class="naming"><span>${UI.pen}اسم الفريق</span><input class="name" data-name="${t}" maxlength="18" autocomplete="off" enterkeyhint="done" placeholder="${DEFAULT_NAMES[t]}" value="${esc(state.names[t])}"></label></section>`).join('')}</div>
+    <footer class="bar"><button class="btn" data-do="code">رمز الجمعة <b dir="ltr">${state.group}</b></button><button class="btn main" data-do="pick">اختاروا الفئات</button></footer></div>`,
 
   online: () => `<div class="screen"><header class="head"><div><h1 tabindex="-1">أونلاين</h1><p class="turn">نفس اللعبة، والكل يشوف نفس الشاشة. تكلموا بالديسكورد.</p></div><button class="round" data-do="home" aria-label="رجوع للبداية">${UI.close}</button></header>
     <form class="panel" data-form="room"><label>اسمك<input name="player" maxlength="16" autocomplete="nickname" required value="${esc(player.name)}"></label>
@@ -68,13 +76,13 @@ const screens = {
   lobby: () => `<div class="screen"><header class="head"><div><h1 tabindex="-1">غرفة <span dir="ltr" class="room-code">${net.code}</span></h1><p class="turn">أرسل الرابط للربع. اللي سوّى الغرفة هو الليدر، ومافي حد لعدد اللاعبين.</p></div><button class="btn icon" data-do="share">${UI.share}<span>أرسل الرابط</span></button></header>
     <div class="teams">${[0, 1].map((t) => {
       const mine = view.me.team === t, leads = view.me.leader;
-      return `<section class="side ${TEAM[t]}">${LETTERS[t]}${leads ? `<label class="naming"><span>${UI.pen}اسم الفريق</span><input class="name" data-team-name="${t}" data-key="team-${t}" maxlength="18" autocomplete="off" enterkeyhint="done" value="${esc(state.names[t])}"></label>` : `<h2>${esc(state.names[t])}</h2>`}
+      return `<section class="side ${TEAM[t]}">${MARKS[t]}${leads ? `<label class="naming"><span>${UI.pen}اسم الفريق</span><input class="name" data-team-name="${t}" data-key="team-${t}" maxlength="18" autocomplete="off" enterkeyhint="done" value="${esc(state.names[t])}"></label>` : `<h2>${esc(state.names[t])}</h2>`}
       <p>${view.players.filter((p) => p.team === t && p.online).length} متصلين</p><ul>${view.players.filter((p) => p.team === t).map((p) => `<li class="${p.online && !p.away ? '' : 'away'}">${p.leader ? UI.crown : ''}<span>${esc(p.name)}</span>${p.me ? '<small>أنت</small>' : p.online ? (p.away ? '<small>بعيد</small>' : '') : '<small>طلع</small>'}</li>`).join('')}</ul>
       ${mine ? '' : `<button class="btn" data-net="team" data-team="${t}">ادخل هالفريق</button>`}</section>`;
     }).join('')}</div><footer class="bar"><button class="btn" data-do="leave">اطلع من الغرفة</button>${view.me.leader ? `<button class="btn main" data-net="start" ${[0, 1].every((t) => view.players.some((p) => p.team === t)) ? '' : 'disabled'}>ابدأ</button>` : `<p class="whose">${esc(view.leader)} يبدأ اللعبة</p>`}</footer></div>`,
 
   pick: () => `<div class="screen"><header class="head"><div><h1 tabindex="-1">كل فريق يختار 3 فئات</h1><p class="turn" id="turn" aria-live="polite"></p>${badge()}</div>
-    <button class="round" data-do="${net ? 'leave' : 'home'}" aria-label="${net ? 'اطلع من الغرفة' : 'رجوع للبداية'}">${UI.close}</button></header>
+    <button class="round" data-do="${net ? 'leave' : 'setup'}" aria-label="${net ? 'اطلع من الغرفة' : 'رجوع'}">${UI.close}</button></header>
     <div id="notice"></div>
     <nav class="chips" aria-label="الأقسام">${SECTIONS.map((x) => `<a href="#s-${x.id}">${x.name}</a>`).join('')}</nav>
     <div class="sections">${SECTIONS.map((x) => `<details class="section" id="s-${x.id}" open><summary><h2>${x.name}</h2>${UI.minus}</summary><div class="cats">${x.categories.map(card).join('')}</div></details>`).join('')}</div>
@@ -83,7 +91,7 @@ const screens = {
   board: () => {
     const g = state.game;
     return `<div class="screen"><h1 class="sr" tabindex="-1">لوحة الأسئلة، الدور على ${esc(state.names[g.turn])}</h1>
-    <header class="scores">${[0, 1].map((t) => `<div class="score ${TEAM[t]} ${g.turn === t ? 'on' : ''}">${LETTERS[t]}<div><span>${esc(state.names[t])}</span><b dir="ltr">${scores()[t]}</b></div><p class="left" aria-label="وسائل المساعدة الباقية">${Object.keys(AIDS).map((a) => `<i class="${used(t, a) ? 'gone' : ''}" title="${AIDS[a].name}">${UI[a]}</i>`).join('')}</p></div>`).join('')}</header>
+    <header class="scores">${[0, 1].map((t) => `<div class="score ${TEAM[t]} ${g.turn === t ? 'on' : ''}">${MARKS[t]}<div><span>${esc(state.names[t])}</span><b dir="ltr">${scores()[t]}</b></div><p class="left" aria-label="وسائل المساعدة الباقية">${Object.keys(AIDS).map((a) => `<i class="${used(t, a) ? 'gone' : ''}" title="${AIDS[a].name}">${UI[a]}</i>`).join('')}</p></div>`).join('')}</header>
     <div class="board">${g.categories.map((id) => `<section class="col"><h2><span class="art">${photo(id)}</span><span class="label" dir="auto">${catalog[id].name}</span></h2><div class="grid">${tiles(id)}</div></section>`).join('')}</div>
     ${net ? `<div class="strip">${badge()}${led()}</div>` : ''}<footer class="tools">${mayHelp(g.turn) ? aidButton(g.turn, 'pit') + aidButton(g.turn, 'block') : ''}${g.log.length && runs() ? `<button class="btn icon" data-do="undo">${UI.undo}تراجع عن آخر سؤال</button>` : ''}<button class="btn" data-do="settings">الضبط</button>${runs() ? '<button class="btn" data-do="quit">إنهاء اللعبة</button>' : ''}${net ? '<button class="btn" data-do="leave">اطلع من الغرفة</button>' : ''}</footer></div>`;
   },
@@ -147,7 +155,7 @@ function tiles(cat) {
     const done = state.game.log.find((l) => l.id === q.id);
     if (!done) return `<button class="tile l${q.level}" data-q="${esc(q.id)}" aria-label="${catalog[cat].name} ${q.level}">${q.level}</button>`;
     return done.win < 0 ? '<div class="tile done"><span class="sr">محد جاوب</span></div>'
-      : `<div class="tile done won ${TEAM[done.win]}"><span class="sr">${esc(state.names[done.win])}</span>${LETTERS[done.win]}</div>`;
+      : `<div class="tile done won ${TEAM[done.win]}"><span class="sr">${esc(state.names[done.win])}</span>${MARKS[done.win]}</div>`;
   }).join('');
 }
 
@@ -181,7 +189,7 @@ function syncPicks() {
     el.setAttribute('aria-pressed', Boolean(pick));
     el.classList.remove(...TEAM);
     if (pick) el.classList.add(TEAM[pick.team]);
-    el.querySelector('.stamp').innerHTML = pick ? LETTERS[pick.team] : '';
+    el.querySelector('.stamp').innerHTML = pick ? MARKS[pick.team] : '';
   }
   for (const t of [0, 1]) {
     const mine = state.picks.filter((p) => p.team === t);
@@ -420,7 +428,7 @@ function leaveRoom(screen = 'home') {
 async function shareRoom(button) {
   const url = `${location.origin}/?room=${net.code}`;
   try {
-    if (navigator.share) await navigator.share({ title: 'صعصعة', text: `ادخلوا غرفتنا، الرمز ${net.code}`, url });
+    if (navigator.share) await navigator.share({ title: 'طرف لساني', text: `ادخلوا غرفتنا، الرمز ${net.code}`, url });
     else { await navigator.clipboard.writeText(url); button.querySelector('span').textContent = 'انتسخ الرابط'; }
   } catch { /* closed the share sheet */ }
 }
@@ -428,6 +436,9 @@ async function shareRoom(button) {
 /* ---------- actions ---------- */
 const actions = {
   home: () => go('home'),
+  create: () => go('create'),
+  setup: () => go('setup'),
+  resume: () => { if (state.game.open) setClock(); go(state.game.open ? 'question' : state.game.log.length === state.game.questions.length ? 'result' : 'board'); },
   online: () => go('online'),
   leave: () => leaveRoom(),
   share: shareRoom,
@@ -515,6 +526,12 @@ app.addEventListener('error', ({ target: img }) => {
 }, true);
 app.addEventListener('load', ({ target }) => { if (target.tagName === 'IMG') target.parentElement.classList.remove('missing'); }, true);
 
+// Names saved before the teams were renamed.
+state.names = state.names.map((n, t) => (/^فريق (صاد|عين)$/.test(n) ? DEFAULT_NAMES[t] : n));
+// A reload keeps the place; a new visit opens on the home page, which offers the unfinished game.
+let here = false;
+try { here = Boolean(sessionStorage.getItem('here')); sessionStorage.setItem('here', '1'); } catch { /* private mode */ }
+if (!here || !screens[state.screen]) state.screen = 'home';
 if (state.game?.open) setClock();
 if (ROOM.test(invited)) state.screen = 'online';
 if (ROOM.test(invited) && player.name) enter(invited);

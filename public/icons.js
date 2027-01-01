@@ -15,12 +15,12 @@ export const UI = {
   pause: svg('<path stroke-width="4" d="M18 12v24M30 12v24"/>'),
   play: svg('<path fill="currentColor" d="M17 11v26l20-13z"/>'),
   undo: svg('<path stroke-width="3" d="M31 13l8 8-8 8M39 21H19a9 9 0 0 0 0 18h6"/>'),
+  tv: svg('<rect stroke-width="3.5" x="5" y="9" width="38" height="25" rx="4"/><path stroke-width="3.5" d="M16 41h16"/>'),
+  phones: svg('<rect stroke-width="3.5" x="6" y="6" width="16" height="28" rx="4"/><rect stroke-width="3.5" x="26" y="14" width="16" height="28" rx="4"/>'),
   close: svg('<path stroke-width="3" d="m13 13 22 22M35 13 13 35"/>'),
 };
-// Letterforms from Alexandria Bold (SIL OFL), in font units with y flipped.
-const letter = (box, d) =>
-  `<svg class="glyph" viewBox="${box}" fill="currentColor" aria-hidden="true"><path transform="scale(1 -1)" d="${d}"/></svg>`;
-export const LETTERS = [
-  letter('40 -590 1484 821', 'M880 0Q784 0 730 61Q677 122 671 233L785 242Q788 217 796 203Q805 189 825 183Q845 178 880 178H1524V0ZM1370 0V253Q1370 308 1351 344Q1331 380 1295 399Q1260 417 1212 417Q1170 417 1128 401Q1086 386 1049 358Q1012 329 984 288Q955 248 939 196Q923 145 923 85H793Q793 130 801 183Q809 237 829 294Q848 351 879 404Q910 456 956 498Q1002 540 1063 565Q1125 589 1204 589Q1286 589 1346 562Q1407 535 1446 488Q1485 441 1504 381Q1524 320 1524 253V0ZM407 -231Q315 -231 246 -199Q178 -167 132 -110Q86 -54 63 21Q40 96 40 183Q40 222 45 260Q50 299 59 336L207 308Q200 276 197 245Q194 214 194 183Q194 108 216 55Q239 2 287 -26Q334 -53 407 -53Q480 -53 530 -26Q580 2 606 55Q632 108 632 186V464H785V186Q785 97 761 22Q736 -54 688 -110Q639 -167 569 -199Q498 -231 407 -231Z'),
-  letter('40 -533 552 919', 'M363 -385Q290 -385 230 -365Q171 -346 128 -310Q85 -274 63 -225Q40 -176 40 -117Q40 -62 62 -9Q84 43 129 85Q173 127 239 153Q306 178 394 178V0Q332 0 287 -17Q242 -33 218 -59Q194 -84 194 -111Q194 -136 214 -158Q235 -180 274 -193Q313 -207 367 -207Q393 -207 421 -203Q450 -200 478 -193Q506 -187 532 -178L591 -328Q542 -356 483 -371Q424 -385 363 -385ZM394 0V178H576V0ZM387 47Q302 47 231 71Q160 95 118 146Q77 197 77 277Q77 341 102 389Q127 437 170 469Q213 501 269 517Q325 533 385 533Q433 533 483 522Q532 511 573 490L506 341Q479 348 446 351Q413 355 386 355Q308 355 269 328Q230 300 230 259Q230 235 245 216Q259 198 294 188Q329 178 387 178Z'),
-];
+// Each team's mark: its number, in the game's own typeface.
+export const MARKS = ['1', '2'].map((n) =>
+  `<svg class="glyph" viewBox="0 0 48 48" fill="currentColor" aria-hidden="true"><text x="24" y="40" text-anchor="middle" font-size="46" font-weight="800">${n}</text></svg>`);
+// The name inside a speech bubble, because the answer is on the tip of the tongue.
+export const LOGO = `<svg class="logo" viewBox="0 0 320 250" role="img" aria-label="طرف لساني"><path class="bubble" d="M52 6h216a44 44 0 0 1 44 44v116a44 44 0 0 1-44 44h-92c-10 18-30 31-58 34 12-9 18-20 19-34H52a44 44 0 0 1-44-44V50A44 44 0 0 1 52 6z"/><g class="words" text-anchor="middle" font-weight="800"><text x="160" y="84" font-size="68">طرف</text><text x="160" y="162" font-size="68">لساني</text></g></svg>`;
