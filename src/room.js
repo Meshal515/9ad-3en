@@ -1,7 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { AIDS, FINAL, HELPS, respun, spins, WHEEL } from '../public/aids.js';
 import { CATEGORIES, PICK } from '../public/categories.js';
-import { drawGame, remember, stocked } from './bank.js';
+import { drawGame, remember, report, stocked } from './bank.js';
 
 const TIMES = [60, 30]; // the team whose turn it is, then the other team
 const CALL = 60;
@@ -171,6 +171,11 @@ export class Room extends DurableObject {
       g.live.push(spun ? [team, aid, spun] : [team, aid]);
       if (spun === 'skip') Object.assign(g, { turn: 1 - team, live: spins(g.live) });
       if (aid === 'call') this.clock(CALL);
+    },
+    async report(me, { reason }) {
+      const o = this.s.game?.open;
+      if (o?.revealed) await report(this.s.group, o.id, reason, this.env.DB);
+      return false;
     },
     pause(me, _, leads) {
       const o = this.s.game?.open;

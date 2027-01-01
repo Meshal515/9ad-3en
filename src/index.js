@@ -1,5 +1,5 @@
 import { CATEGORIES, LEVELS } from '../public/categories.js';
-import { drawGame, load, pool, remember, validPicks } from './bank.js';
+import { drawGame, find, load, opened, playing, pool, remember, report, saveGame, validPicks } from './bank.js';
 import { generate, neediest } from './generate.js';
 
 export { Room } from './room.js';
@@ -21,14 +21,38 @@ async function newGame({ group, categories: picked }, db) {
   if (!GROUP.test(group ?? '')) return bad('invalid group');
   if (!validPicks(picked)) return bad('invalid categories');
   const questions = await drawGame(group, picked, db);
-  return questions ? json({ questions }) : json({ error: 'not enough questions' }, 409);
+  if (!questions) return json({ error: 'not enough questions' }, 409);
+  return json({ id: await saveGame(group, questions, db), questions: questions.map(({ id, category, level }) => ({ id, category, level })) });
 }
 
+// Nothing about a question leaves the server before it opens, nor its answer before it is shown.
+async function openQuestion({ game, question }, db) {
+  const play = await playing(game, question, db);
+  if (!play) return bad('invalid question');
+  await remember(play.group_code, question, db);
+  const q = await find(question, db);
+  return json({ question: q.question, image: q.image });
+}
+async function revealAnswer({ game, question }, db) {
+  const play = await playing(game, question, db);
+  if (!play || !(await opened(play, question, db))) return bad('not open');
+  const q = await find(question, db);
+  return json({ answer: q.answer, proof: q.proof });
+}
+async function takeReport({ game, question, reason }, db) {
+  const play = await playing(game, question, db);
+  if (!play || !(await opened(play, question, db)) || !(await report(play.group_code, question, reason, db))) return bad('invalid report');
+  return json({ ok: true });
+}
+
+// Only for games saved on a device before /api/open existed.
 async function markSeen({ group, question }, db) {
   if (!GROUP.test(group ?? '') || typeof question !== 'string') return bad('invalid play');
   await remember(group, question, db);
   return json({ ok: true });
 }
+
+const POSTS = { '/api/games': newGame, '/api/open': openQuestion, '/api/reveal': revealAnswer, '/api/report': takeReport, '/api/seen': markSeen };
 
 export default {
   async fetch(request, env) {
@@ -39,10 +63,10 @@ export default {
       const room = url.pathname.match(/^\/api\/rooms\/([A-HJ-NP-Z2-9]{5})$/)?.[1];
       if (room && request.headers.get('upgrade') === 'websocket') return await env.ROOMS.get(env.ROOMS.idFromName(room)).fetch(request);
       if (route === 'GET /api/categories') return await categories(url, env.DB);
-      if (route === 'POST /api/games' || route === 'POST /api/seen') {
+      if (request.method === 'POST' && Object.hasOwn(POSTS, url.pathname)) {
         const body = await request.json().catch(() => null);
         if (!body || typeof body !== 'object') return bad('invalid body');
-        return await (url.pathname === '/api/games' ? newGame(body, env.DB) : markSeen(body, env.DB));
+        return await POSTS[url.pathname](body, env.DB);
       }
       return json({ error: 'not found' }, 404);
     } catch (error) {

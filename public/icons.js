@@ -4,6 +4,7 @@ const svg = (body) =>
 export const UI = {
   crown: svg('<path fill="currentColor" stroke-width="3" d="M7 36 4 14l11 8 9-14 9 14 11-8-3 22z"/>'),
   share: svg('<path stroke-width="3.5" d="M24 30V6M15 14l9-9 9 9M10 24v16h28V24"/>'),
+  flag: svg('<path stroke-width="3.5" d="M12 42V7m0 2c9-5 15 5 25 0v18c-10 5-16-5-25 0"/>'),
   check: svg('<path stroke-width="4" d="m9 25 10 10 20-22"/>'),
   pen: svg('<path stroke-width="3.5" d="M30 9l9 9-21 21-11 2 2-11zM25 14l9 9"/>'),
   double: svg('<path stroke-width="4" d="m6 18 13 14M19 18 6 32"/><path stroke-width="4" d="M28 19c0-9 14-9 14 0 0 6-8 9-14 15h15"/>'),

@@ -1,6 +1,7 @@
 import { CATEGORIES, LEVELS, PICK, SECTIONS } from './categories.js';
 import { AIDS, FINAL, HELPS, land, respun, spins, times, WHEEL } from './aids.js';
 import { LOGO, MARKS, UI } from './icons.js';
+import { REASONS } from './reasons.js';
 import { PHOTOS } from './photos.js';
 import { join, player, ROOM } from './online.js';
 
@@ -104,7 +105,7 @@ const screens = {
     const figure = shot && !broken.has(shot.url) ? `<figure class="shot"><img src="${esc(shot.url)}" ${shot === q.image && !q.image.helper ? '' : 'data-helper'} alt="${shot === q.proof ? 'صورة الإجابة' : 'صورة السؤال'}"></figure>` : '';
     const head = `<header class="qhead"><span class="art">${photo(q.category)}</span><p><span dir="auto">${catalog[q.category].name}</span><small>${open.revealed ? 'الإجابة' : `الجواب عند ${esc(state.names[t])}`}</small></p><b class="worth l${q.level}">${q.level}</b>`;
     if (open.revealed)
-      return `<div class="screen">${head}</header><div class="qbody open ${figure && 'with-shot'}">${figure}<div class="text"><h1 tabindex="-1">${wording(q)}</h1><p class="answer" dir="auto">${esc(q.answer)}</p></div></div>
+      return `<div class="screen">${head}${net || state.game.id ? `<button class="btn flag" data-do="flag">${UI.flag}<span>بلّغ عن السؤال</span></button>` : ''}</header><div class="qbody open ${figure && 'with-shot'}">${figure}<div class="text"><h1 tabindex="-1">${wording(q)}</h1><p class="answer" dir="auto">${esc(q.answer)}</p></div></div>
       <footer class="who">${runs() ? '<p>مين جاوب صح؟</p>' : led('يحدد مين جاوب صح')}<div class="acts" ${runs() ? '' : 'hidden'}>${[0, 1].map((i) => `<button class="btn team ${TEAM[i]}" data-win="${i}">${esc(state.names[i])}</button>`).join('')}<button class="btn" data-win="-1">محد</button></div></footer></div>`;
     return `<div class="screen ${TEAM[t]}"><div class="meter"><i id="meter"></i></div>${head}<div class="clock" id="clock" role="timer" aria-label="الثواني المتبقية"></div></header>
       <div class="qbody ${figure && 'with-shot'}">${figure}<div class="text"><h1 tabindex="-1">${wording(q)}</h1><div class="aids">${notes()}${aidButtons(t, 'question')}</div></div></div>
@@ -233,11 +234,9 @@ async function start(button) {
   button.textContent = 'نجهز الأسئلة';
   try {
     const categories = state.picks.map((p) => p.id);
-    const { questions } = await api('/api/games', { group: state.group, categories });
-    state.game = { categories, questions, turn: 0, log: [], open: null, live: [], helps: state.helps.map((h) => [...h]) };
+    const { id, questions } = await api('/api/games', { group: state.group, categories });
+    state.game = { id, categories, questions, turn: 0, log: [], open: null, live: [], helps: state.helps.map((h) => [...h]) };
     state.picks = [];
-    // Fetch the pictures now, so each one is ready when its question opens.
-    for (const q of questions) for (const p of [q.image, q.proof]) if (p) new Image().src = p.url;
     go('board');
   } catch {
     if (state.screen !== 'pick') return;
@@ -248,9 +247,33 @@ async function start(button) {
 
 /* ---------- question clock ---------- */
 let endsAt = 0, frame = 0;
-function openQuestion(id) {
+let busy = false; // one request at a time
+async function fetchFor(path, id) {
+  const g = state.game;
+  if (busy) return false;
+  busy = true;
+  try {
+    Object.assign(g.questions.find((q) => q.id === id), await api(path, { game: g.id, question: id }));
+    return state.game === g;
+  } catch {
+    toast('ما وصلنا للسؤال. تأكد من الإنترنت وحاول مرة ثانية.');
+    return false;
+  } finally { busy = false; }
+}
+// The clock waits a moment for the picture, so nobody loses time to a slow one.
+const ready = (url) => new Promise((done) => {
+  const img = new Image();
+  img.onload = img.onerror = done;
+  img.src = url;
+  setTimeout(done, 1500);
+});
+async function openQuestion(id) {
+  const g = state.game, q = question(id);
+  if (!q.question && !(await fetchFor('/api/open', id))) return;
+  if (q.image) await ready(q.image.url);
+  if (state.game !== g || g.open || state.screen !== 'board') return;
+  if (!g.id) api('/api/seen', { group: state.group, question: id }).catch(() => {}); // saved by an older version
   state.game.open = { id, team: state.game.turn, phase: 0, left: TIMES[0] * 1000, paused: false, revealed: false };
-  api('/api/seen', { group: state.group, question: id }).catch(() => {});
   setClock();
   go('question');
 }
@@ -280,6 +303,15 @@ function award(win) {
   g.open = null;
   g.turn = 1 - g.turn;
   go(g.log.length === g.questions.length ? 'result' : 'board');
+}
+
+async function flag(reason) {
+  dialog.close();
+  try {
+    if (net) net.send('report', { reason });
+    else await api('/api/report', { game: state.game.id, question: state.game.open.id, reason });
+    toast('وصل بلاغك، شكرًا');
+  } catch { toast('ما وصل البلاغ. حاول مرة ثانية.'); }
 }
 
 function takeHelp(team, aid) {
@@ -509,12 +541,20 @@ const actions = {
     render(false);
     app.querySelector('[data-do=pause]').focus();
   },
-  reveal: () => { state.game.open.revealed = true; render(); },
+  reveal: async () => {
+    const g = state.game, { open } = g;
+    if (!question(open.id).answer && !(await fetchFor('/api/reveal', open.id))) return;
+    if (g.open !== open) return;
+    open.revealed = true;
+    if (state.screen === 'question') render(); else save();
+  },
+  flag: () => ask(`<div><h2>وش الغلط بالسؤال؟</h2><div class="reasons">${Object.entries(REASONS).map(([id, text]) => `<button class="btn" data-reason="${id}">${text}</button>`).join('')}</div><button class="btn wide" data-do="dismiss">رجوع</button></div>`),
 };
 document.addEventListener('click', (e) => {
   const el = e.target.closest('button');
   if (!el || el.disabled) return;
   const { do: action, cat, q, win, look: kind, value, aid, help } = el.dataset;
+  if (el.dataset.reason) return flag(el.dataset.reason);
   if (aid) return useAid(aid);
   if (help) return takeHelp(Number(el.dataset.team), help);
   if (kind) {

@@ -1,4 +1,5 @@
 import { CATEGORIES, LEVELS, PICK } from '../public/categories.js';
+import { REASONS } from '../public/reasons.js';
 import { QUESTIONS } from './questions.js';
 import { TWINS } from './twins.js';
 
@@ -15,7 +16,8 @@ function index(questions) {
   return groups;
 }
 const BANK = index(QUESTIONS);
-export const KNOWN = new Set(QUESTIONS.map((q) => q.id));
+const BY_ID = new Map(QUESTIONS.map((q) => [q.id, q]));
+export const KNOWN = { has: (id) => BY_ID.has(id) };
 // Questions that ask for the same fact count as one: opening one opens both.
 const twins = new Map();
 for (const pair of TWINS) {
@@ -81,3 +83,33 @@ export const remember = (group, question, db) =>
     )
     .bind(group, question, Date.now(), KNOWN.has(question) ? 1 : 0)
     .run();
+
+/* One-screen games: the device gets each question when it opens, and the answer when it is shown. */
+const KEEP = 60 * 24 * 60 * 60 * 1000;
+export async function saveGame(group, questions, db) {
+  const id = crypto.randomUUID(), now = Date.now();
+  await db.batch([
+    db.prepare('INSERT INTO games (id, group_code, questions, created_at) VALUES (?, ?, ?, ?)').bind(id, group, questions.map((q) => q.id).join(' '), now),
+    db.prepare('DELETE FROM games WHERE created_at < ?').bind(now - KEEP),
+  ]);
+  return id;
+}
+// The group playing this game, if the question is part of it.
+export async function playing(game, question, db) {
+  if (typeof game !== 'string' || typeof question !== 'string') return null;
+  const row = await db.prepare('SELECT group_code, questions, created_at FROM games WHERE id = ?').bind(game).first();
+  return row?.questions.split(' ').includes(question) ? row : null;
+}
+export const opened = async ({ group_code, created_at }, question, db) =>
+  Boolean(await db.prepare('SELECT 1 FROM plays WHERE group_code = ? AND question_id = ? AND played_at >= ?').bind(group_code, question, created_at).first());
+export async function find(id, db) {
+  if (BY_ID.has(id)) return BY_ID.get(id);
+  const q = await db.prepare('SELECT id, category, level, question, answer, image FROM ai_questions WHERE id = ?').bind(id).first();
+  return q && { ...q, image: q.image && JSON.parse(q.image) };
+}
+export async function report(group, question, reason, db) {
+  if (!Object.hasOwn(REASONS, reason)) return false;
+  await db.prepare('INSERT INTO reports (question_id, group_code, reason, created_at) VALUES (?, ?, ?, ?) ON CONFLICT DO UPDATE SET reason = excluded.reason, created_at = excluded.created_at')
+    .bind(question, group, reason, Date.now()).run();
+  return true;
+}
