@@ -15,9 +15,9 @@
   "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }],
   "vars": { "OPENAI_MODEL": "gpt-6-luna", "AI_BUDGET_USD": "0" },
-  // Closed to everyone. Set both to true and deploy to open the game again.
-  "workers_dev": false,
-  "preview_urls": false,
+  // Open to everyone. Set both to false and deploy to close the game.
+  "workers_dev": true,
+  "preview_urls": true,
   "triggers": { "crons": [] },
   "observability": { "enabled": true }
 }
