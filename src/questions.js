@@ -1,3 +1,4 @@
+import { IMAGES, PICTURES } from './pictures.js';
 import { AI_BANK } from './ai-bank.js';
 import { HAND_BANK } from './hand-bank.js';
 
@@ -458,4 +459,14 @@ const WRITTEN = Object.entries(BANK).flatMap(([category, levels]) =>
     }),
   ),
 );
-export const QUESTIONS = [...WRITTEN, ...HAND_BANK, ...AI_BANK];
+// Helping pictures: `image` sets the scene, `proof` confirms the answer once it is shown.
+// A question written around its own picture keeps it.
+const picture = (n) => n !== null && { url: IMAGES[n][0], page: IMAGES[n][1], credit: IMAGES[n][2] };
+export const QUESTIONS = [...WRITTEN, ...HAND_BANK, ...AI_BANK].map((q) => {
+  const [scene, proof] = PICTURES[q.id] ?? [null, null];
+  return {
+    ...q,
+    ...(!q.image && scene !== null && { image: { ...picture(scene), helper: true } }),
+    ...(proof !== null && { proof: picture(proof) }),
+  };
+});

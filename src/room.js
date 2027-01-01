@@ -264,9 +264,9 @@ export class Room extends DurableObject {
       choosing: s.phase === 'pick' ? s.slots.filter((x) => !x.done).map((x) => ({ team: x.team, me: x.id === id, name: s.players.find((p) => p.id === x.id).name })) : [],
       game: g && {
         categories: g.categories, turn: g.turn, log: g.log, live: g.live,
-        questions: g.questions.map(({ id: q, category, level, question, answer, image }) => {
+        questions: g.questions.map(({ id: q, category, level, question, answer, image, proof }) => {
           const open = o?.id === q;
-          return { id: q, category, level, ...(open || done.has(q) ? { question, image } : {}), ...((open && o.revealed) || done.has(q) ? { answer } : {}) };
+          return { id: q, category, level, ...(open || done.has(q) ? { question, image } : {}), ...((open && o.revealed) || done.has(q) ? { answer, proof } : {}) };
         }),
         open: o && { id: o.id, team: o.team, phase: o.phase, span: o.span, left: this.left(o), paused: o.paused, revealed: o.revealed },
       },

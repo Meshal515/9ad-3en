@@ -33,7 +33,7 @@ for (const group of same.values())
       const shared = [...a.words].filter((w) => b.words.has(w)).length;
       const close = shared >= 2 && shared / Math.min(a.words.size, b.words.size) >= 0.5;
       const emoji = a.q.category === b.q.category && [a, b].some((x) => /\p{Extended_Pictographic}/u.test(x.q.question));
-      if (close || emoji || (a.q.image && b.q.image)) pairs.push(`${a.q.id} ${b.q.id}`);
+      if (close || emoji || (a.q.image && b.q.image && !a.q.image.helper && !b.q.image.helper)) pairs.push(`${a.q.id} ${b.q.id}`);
     }
   });
 

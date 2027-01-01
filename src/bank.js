@@ -43,7 +43,7 @@ export const validPicks = (picked) => Array.isArray(picked) && picked.length ===
 // category runs out, the ones opened longest ago come back.
 export async function drawGame(group, picked, db) {
   const { extra, seen } = await load(group, db);
-  const taken = new Set();
+  const taken = new Set(), pictures = new Set();
   const draw = (c, l) => {
     const order = pool(extra, c, l)
       .map((q) => ({ q, at: seen.get(q.id) ?? 0, r: Math.random() }))
@@ -51,11 +51,13 @@ export async function drawGame(group, picked, db) {
       .map(({ q }) => q);
     const chosen = [];
     // A twin of a question already in this game is used only if nothing else is left.
-    for (const spare of [false, true])
+    // Two questions with one picture share a game only when there is no other choice.
+    for (const [spare, same] of [[false, false], [false, true], [true, true]])
       for (const q of order) {
         if (chosen.length === 2) break;
-        if (chosen.includes(q) || (!spare && taken.has(q.id))) continue;
+        if (chosen.includes(q) || (!spare && taken.has(q.id)) || (!same && pictures.has(q.image?.url))) continue;
         chosen.push(q);
+        if (q.image) pictures.add(q.image.url);
         for (const id of twins.get(q.id) ?? []) taken.add(id);
       }
     return chosen;

@@ -90,7 +90,9 @@ const screens = {
 
   question: () => {
     const { open } = state.game, q = question(open.id), t = open.team;
-    const figure = q.image ? `<figure class="shot"><img src="${esc(q.image.url)}" alt="صورة السؤال"></figure>` : '';
+    // The answer brings its own picture when it has one.
+    const shot = (open.revealed && q.proof) || q.image;
+    const figure = shot && !broken.has(shot.url) ? `<figure class="shot"><img src="${esc(shot.url)}" ${shot === q.image && !q.image.helper ? '' : 'data-helper'} alt="${shot === q.proof ? 'صورة الإجابة' : 'صورة السؤال'}"></figure>` : '';
     const head = `<header class="qhead"><span class="art">${photo(q.category)}</span><p><span dir="auto">${catalog[q.category].name}</span><small>${open.revealed ? 'الإجابة' : `الجواب عند ${esc(state.names[t])}`}</small></p><b class="worth l${q.level}">${q.level}</b>`;
     if (open.revealed)
       return `<div class="screen">${head}</header><div class="qbody open ${figure && 'with-shot'}">${figure}<div class="text"><h1 tabindex="-1">${wording(q)}</h1><p class="answer" dir="auto">${esc(q.answer)}</p></div></div>
@@ -129,6 +131,7 @@ function pickStatus() {
 const photo = (id) => `<img src="${esc(PHOTOS[id].url)}" alt="" loading="lazy" decoding="async" style="object-position:${PHOTOS[id].focus ?? '50% 50%'}">`;
 const card = (c) => `<button class="cat" data-cat="${c.id}"><span class="art">${photo(c.id)}</span><small data-left="${c.id}" hidden></small><i class="stamp"></i><strong dir="auto">${c.name}</strong></button>`;
 // Picture riddles are written with emoji; those are drawn big.
+const broken = new Set(); // helping pictures that failed to load
 const EMOJI = /(?:(?:\p{Extended_Pictographic}|[0-9]\uFE0F?\u20E3)[\uFE0F\u200D\u{1F3FB}-\u{1F3FF}]*\s*)+/gu;
 const wording = (q) => esc(q.question).replace(EMOJI, (run) => `<span class="emoji">${run.trim()}</span> `);
 const question = (id) => state.game.questions.find((q) => q.id === id);
@@ -224,7 +227,7 @@ async function start(button) {
     state.game = { categories, questions, turn: 0, log: [], open: null, live: [] };
     state.picks = [];
     // Fetch the pictures now, so each one is ready when its question opens.
-    for (const q of questions) if (q.image) new Image().src = q.image.url;
+    for (const q of questions) for (const p of [q.image, q.proof]) if (p) new Image().src = p.url;
     go('board');
   } catch {
     if (state.screen !== 'pick') return;
@@ -332,7 +335,7 @@ function toast(text) {
 const PALETTES = [['classic', 'كلاسيك'], ['oasis', 'واحة'], ['sunset', 'غروب'], ['sea', 'بحر'], ['coffee', 'قهوة']];
 const right = (name, p) => `<li><a href="${esc(p.page)}" target="_blank" rel="noopener">${esc(name)}</a><span dir="ltr">${esc(p.credit)}</span></li>`;
 function showSettings() {
-  const asked = (state.game?.questions ?? []).filter((q) => q.image && state.game.log.some((l) => l.id === q.id));
+  const asked = (state.game?.questions ?? []).filter((q) => (q.image || q.proof) && state.game.log.some((l) => l.id === q.id));
   const look = window.look.get();
   const pick = (kind, value, label) => `<button data-look="${kind}" data-value="${value}" aria-pressed="${look[kind] === value}">${label}</button>`;
   ask(`<h2>الضبط</h2>
@@ -341,7 +344,7 @@ function showSettings() {
   <h3>الألوان</h3><div class="palettes">${PALETTES.map(([id, name]) => pick('palette', id, `<i data-swatch="${id}"></i>${name}`)).join('')}</div>
   <div class="setting"><span>رمز الجمعة <b dir="ltr">${state.group}</b></span>${state.screen === 'home' ? '<button class="btn" data-do="code">غيّر الرمز</button>' : ''}</div>
   <details class="rights"><summary>الحقوق${UI.minus}</summary><p>الصور ملك لأصحابها، وجهازك يحمّلها من مصدرها مباشرة. اضغط الاسم عشان تشوف المصدر والرخصة.</p>
-  <ul class="credits">${asked.map((q) => right(q.question, q.image)).join('')}${CATEGORIES.map((c) => right(c.name, PHOTOS[c.id])).join('')}</ul></details>
+  <ul class="credits">${asked.flatMap((q) => [q.image, q.proof].filter(Boolean).map((p) => right(q.question, p))).join('')}${CATEGORIES.map((c) => right(c.name, PHOTOS[c.id])).join('')}</ul></details>
   <button class="btn main wide" data-do="dismiss">تم</button>`);
 }
 
@@ -503,6 +506,7 @@ dialog.addEventListener('submit', (e) => {
 // Until it arrives it shows as a plain panel, never a broken icon.
 app.addEventListener('error', ({ target: img }) => {
   if (img.tagName !== 'IMG') return;
+  if ('helper' in img.dataset) return img.closest('.qbody').classList.remove('with-shot'), broken.add(img.src), img.parentElement.remove();
   img.parentElement.classList.add('missing');
   const tries = Number(img.dataset.tries ?? 0);
   if (tries === 3) return;
