@@ -361,3 +361,5 @@ button.offline { width: 100%; border: 0; }
 .flag { flex: none; gap: 8px; min-height: 44px; padding: 6px 16px; font-size: 15px; font-weight: 500; color: var(--muted); } .flag svg { width: 20px; height: 20px; }
 @media (max-width: 640px) { .flag { padding: 6px 12px; } .flag span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
 .reasons { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-block: 18px 10px; } .reasons .btn { min-height: 60px; justify-content: center; }
+.qhead p { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 480px) { .qhead { gap: 9px; } .qhead > .art { width: 48px; } .qhead .worth { padding-inline: 12px; } .qhead .round { width: 44px; height: 44px; padding: 11px; margin-inline-end: -8px; } }
