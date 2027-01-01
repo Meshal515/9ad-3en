@@ -24,5 +24,4 @@ export const UI = {
 // Each team's mark: its number, in the game's own typeface.
 export const MARKS = ['1', '2'].map((n) =>
   `<svg class="glyph" viewBox="0 0 48 48" fill="currentColor" aria-hidden="true"><text x="24" y="40" text-anchor="middle" font-size="46" font-weight="800">${n}</text></svg>`);
-// The name inside a speech bubble, because the answer is on the tip of the tongue.
-export const LOGO = `<svg class="logo" viewBox="0 0 320 250" role="img" aria-label="طرف لساني"><path class="bubble" d="M52 6h216a44 44 0 0 1 44 44v116a44 44 0 0 1-44 44h-92c-10 18-30 31-58 34 12-9 18-20 19-34H52a44 44 0 0 1-44-44V50A44 44 0 0 1 52 6z"/><g class="words" text-anchor="middle" font-weight="800"><text x="160" y="84" font-size="68">طرف</text><text x="160" y="162" font-size="68">لساني</text></g></svg>`;
+export const LOGO = '<img class="logo" src="/logo.svg" width="1083" height="821" alt="على طرف لساني">';

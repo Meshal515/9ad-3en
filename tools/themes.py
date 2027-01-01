@@ -6,7 +6,7 @@ Run: python3 tools/themes.py
 import math, pathlib
 
 PALETTES = {  # id: (neutral hue, team saad (L, C, H), team ain (L, C, H))
-    'classic': (272, (.47, .22, 267), (.83, .165, 78)),
+    'classic': (268, (.405, .228, 264), (.87, .178, 91)),
     'oasis': (170, (.47, .095, 170), (.80, .12, 65)),
     'sunset': (340, (.46, .135, 335), (.79, .125, 45)),
     'sea': (225, (.47, .10, 228), (.77, .115, 25)),

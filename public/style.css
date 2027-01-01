@@ -285,14 +285,13 @@ button.offline { width: 100%; border: 0; }
 }
 
 /* Home page */
-.glyph text, .logo text { font-family: Alexandria, system-ui, sans-serif; }
-.logo { width: auto; overflow: visible; }
-.logo .bubble { fill: var(--ain); } .logo .words { fill: var(--on-ain); }
-.top { display: flex; align-items: center; justify-content: space-between; padding: max(10px, env(safe-area-inset-top)) var(--edge) 10px; }
-.brand .logo { height: 54px; }
+.glyph text { font-family: Alexandria, system-ui, sans-serif; }
+.logo { display: block; width: auto; max-width: 100%; }
+.landing { position: relative; }
+.top { position: absolute; z-index: 2; inset: 0 0 auto; display: flex; justify-content: flex-end; color: var(--on-wide-saad); padding: max(10px, env(safe-area-inset-top)) var(--edge) 10px; }
 .hero { position: relative; isolation: isolate; overflow: hidden; flex: 1; min-height: min(620px, 78dvh); display: grid; place-items: center; padding: 28px var(--edge) clamp(60px, 11vh, 120px); color: var(--on-wide-saad); background: var(--wide-saad); clip-path: ellipse(max(100%, 760px) 100% at 50% 0); }
 .pitch { z-index: 1; display: grid; justify-items: center; gap: clamp(16px, 3vh, 30px); text-align: center; }
-.pitch .logo { height: clamp(170px, 34vh, 330px); transform: rotate(-4deg); }
+.pitch .logo { height: clamp(240px, 42vh, 420px); }
 .pitch > p { font-size: clamp(17px, 1.7vw, 26px); font-weight: 500; max-width: 30ch; text-wrap: balance; }
 .btn.start { min-height: 64px; padding-inline: clamp(36px, 4vw, 64px); font-size: clamp(20px, 1.7vw, 28px); font-weight: 700; background: var(--ain); color: var(--on-ain); box-shadow: none; }
 .btn.ghost { min-height: 64px; background: none; box-shadow: inset 0 0 0 2px currentColor; }
@@ -317,10 +316,10 @@ button.offline { width: 100%; border: 0; }
   .pitch { padding-inline: 20px; order: -1; }
   .fan { position: static; z-index: 0; max-width: 100%; display: flex; gap: 16px; overflow-x: auto; scrollbar-width: none; padding: 12px 20px; }
   .fan figure, .fan figure:nth-child(7), .fan figure:nth-child(8) { position: static; display: block; flex: none; width: 118px; rotate: calc((var(--i) - 3.5) * .01deg); }
-  .pitch .logo { height: clamp(140px, 25vh, 230px); }
+  .pitch .logo { height: auto; width: min(82vw, 380px); margin-top: 30px; }
 }
 @media (max-width: 480px) { .pitch .acts { width: 100%; } .pitch .acts .btn { flex: 1 1 100%; } }
-@media (max-height: 500px) and (orientation: landscape) { .pitch .logo { height: 120px; } .fan { display: none; } .brand .logo { height: 40px; } .hero { min-height: 0; padding-block: 12px 44px; } .pitch { gap: 10px; } .btn.start, .btn.ghost { min-height: 50px; } }
+@media (max-height: 500px) and (orientation: landscape) { .pitch .logo { width: auto; height: 46dvh; margin: 0; } .fan { display: none; } .hero { min-height: 0; padding-block: 12px 44px; } .pitch { gap: 10px; } .btn.start, .btn.ghost { min-height: 50px; } }
 
 /* One screen or online */
 .ways { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap); padding: 0 var(--edge) max(28px, env(safe-area-inset-bottom)); }

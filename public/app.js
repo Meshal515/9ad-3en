@@ -53,7 +53,7 @@ const notes = () => (spins(state.game.live).some((a) => a[2] === 'triple') ? `<s
 const half = (t, inner) => `<section class="half ${TEAM[t]}" data-half="${t}">${inner}</section>`;
 
 const screens = {
-  home: () => `<div class="screen landing"><header class="top"><span class="brand">${LOGO}</span><button class="round" data-do="settings" aria-label="الضبط">${UI.gear}</button></header>
+  home: () => `<div class="screen landing"><header class="top"><button class="round" data-do="settings" aria-label="الضبط">${UI.gear}</button></header>
     <section class="hero"><div class="fan" aria-hidden="true">${SHOWN.map((id, i) => `<figure style="--i:${i}"><span class="art">${photo(id)}</span><figcaption dir="auto">${catalog[id].name}</figcaption></figure>`).join('')}</div>
       <div class="pitch"><h1 tabindex="-1">${LOGO}</h1><p>ست فئات، 36 سؤال، وفريق واحد يفوز.</p>
       <div class="acts"><button class="btn start" data-do="create">إنشاء لعبة</button>${state.game ? '<button class="btn ghost" data-do="resume">كمّل لعبتكم</button>' : '<button class="btn ghost" data-do="online">عندي رمز غرفة</button>'}</div></div></section>
@@ -475,7 +475,7 @@ function leaveRoom(screen = 'home') {
 async function shareRoom(button) {
   const url = `${location.origin}/?room=${net.code}`;
   try {
-    if (navigator.share) await navigator.share({ title: 'طرف لساني', text: `ادخلوا غرفتنا، الرمز ${net.code}`, url });
+    if (navigator.share) await navigator.share({ title: 'على طرف لساني', text: `ادخلوا غرفتنا، الرمز ${net.code}`, url });
     else { await navigator.clipboard.writeText(url); button.querySelector('span').textContent = 'انتسخ الرابط'; }
   } catch { /* closed the share sheet */ }
 }
